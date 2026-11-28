@@ -87,17 +87,36 @@ def load_state_dict_auto(checkpoint_path):
     raise RuntimeError(f"unrecognised checkpoint structure in {p}")
 
 
+class _skip_init:
+    """Building a Wan model fills it with random weights (108 s for 14B on an H100 pod) that the checkpoint then
+    replaces; inside this block the torch.nn.init fillers do nothing."""
+    NAMES = ("uniform_", "normal_", "trunc_normal_", "constant_", "ones_", "zeros_", "xavier_uniform_", "xavier_normal_",
+             "kaiming_uniform_", "kaiming_normal_", "orthogonal_")
+
+    def __enter__(self):
+        self.saved = {n: getattr(torch.nn.init, n) for n in self.NAMES}
+        for n in self.NAMES:
+            setattr(torch.nn.init, n, lambda tensor, *a, **k: tensor)
+
+    def __exit__(self, *exc):
+        for n, f in self.saved.items():
+            setattr(torch.nn.init, n, f)
+
+
 def load_wan_wrapper(checkpoint_path, timestep_shift=5.0):
     from utils.wan_wrapper import WanDiffusionWrapper
     sd = load_state_dict_auto(checkpoint_path)
     k0 = sd["model.blocks.0.self_attn.k.weight"]
     model_name = "Wan2.1-T2V-1.3B" if k0.shape[0] == 1536 else "Wan2.1-T2V-14B"
-    w = WanDiffusionWrapper(model_name=model_name, timestep_shift=timestep_shift, is_causal=True)
-    w.load_state_dict(sd)
-    w = w.to(dtype=torch.bfloat16)
+    with _skip_init():
+        w = WanDiffusionWrapper(model_name=model_name, timestep_shift=timestep_shift, is_causal=True)
+    # the checkpoint's tensors become the parameters, go to the GPU as stored, and are cast there: the same bf16
+    # values as casting on the CPU, without a second copy in RAM
+    w.load_state_dict(sd, assign=True)
     w.eval()
     w.requires_grad_(False)
     w.to(DEV)
+    w = w.to(dtype=torch.bfloat16)
     for block in w.model.blocks:
         block.self_attn.fuse_projections()
     return w
