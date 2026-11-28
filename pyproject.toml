@@ -108,4 +108,4 @@ specar-benchmark = "stridear.benchmark:main"
 include = ["stridear*", "specar*"]
 
 [tool.setuptools.package-data]
-stridear = ["examples.json", "_vendor/**/*.py", "_vendor/**/*.md", "_vendor/**/*.txt", "_vendor/**/*.yaml", "_vendor/**/LICENSE", "_vendor/**/UPSTREAM_COMMIT"]
+stridear = ["examples.json", "prompt_embeds_krea.safetensors", "_vendor/**/*.py", "_vendor/**/*.md", "_vendor/**/*.txt", "_vendor/**/*.yaml", "_vendor/**/LICENSE", "_vendor/**/UPSTREAM_COMMIT"]

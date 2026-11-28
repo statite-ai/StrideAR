@@ -122,7 +122,27 @@ def load_wan_wrapper(checkpoint_path, timestep_shift=5.0):
     return w
 
 
+def cached_prompt_embeds(prompt):
+    """The built-in example prompts ship with their text-encoder output (the rows before the zero padding), so they
+    run without the 11 GB text encoder. Returns None for any other prompt."""
+    import hashlib
+    from safetensors import safe_open
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "prompt_embeds_krea.safetensors")
+    key = hashlib.sha256(prompt.encode()).hexdigest()
+    if not os.path.exists(path):
+        return None
+    with safe_open(path, "pt") as f:
+        if key not in f.keys():
+            return None
+        rows = f.get_tensor(key)
+    out = torch.zeros(1, CROSSATTN_LEN, rows.shape[1], dtype=rows.dtype, device=DEV)
+    out[0, :rows.shape[0]] = rows.to(DEV)
+    return {"prompt_embeds": out}
+
+
 def load_text_encoder():
+    from stridear.cli import fetch_text_encoder
+    fetch_text_encoder(os.environ["MODEL_FOLDER"])
     from utils.wan_wrapper import WanTextEncoder
     te = WanTextEncoder()
     te.eval()
@@ -152,12 +172,12 @@ def load_vae():
 class Models:
     """Loads the target, drafter, text encoder and VAE from one weights directory (see `stridear download`)."""
 
-    def __init__(self, weights, timestep_shift=5.0, attention=None):
+    def __init__(self, weights, timestep_shift=5.0, attention=None, text_encoder=True):
         weights = os.path.abspath(weights)
         os.environ["MODEL_FOLDER"] = weights          # read by the vendored Krea code at import time
         self.attention = _install_attention(attention)
         _install_config_only_loader()
-        self.text_encoder = load_text_encoder()
+        self.text_encoder = load_text_encoder() if text_encoder else None   # None: the caller passes prompt embeddings
         self.vae_encoder, self.vae_decoder = load_vae()
         self.target = load_wan_wrapper(os.path.join(weights, TARGET_CKPT), timestep_shift)
         self.drafter = load_wan_wrapper(os.path.join(weights, DRAFTER_CKPT), timestep_shift)

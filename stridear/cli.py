@@ -103,17 +103,17 @@ def _disk_bytes(*dirs):
     return n
 
 
-def download(weights, backbone="krea"):
+def download(weights, backbone="krea", everything=False):
     """Fetch the weights with Hugging Face's fast (Xet) transfer; if it stops writing, finish over plain HTTP."""
     import glob
     import multiprocessing
     os.makedirs(weights, exist_ok=True)
     if os.environ.get("HF_HUB_DISABLE_XET", "0").lower() in ("1", "true", "yes", "on"):
-        return _fetch(weights, backbone)
+        return _fetch(weights, backbone, everything)
     os.environ.setdefault("HF_XET_HIGH_PERFORMANCE", "1")
     from huggingface_hub import constants
     xet = os.environ.get("HF_XET_CACHE") or os.path.join(constants.HF_HOME, "xet")
-    child = multiprocessing.get_context("spawn").Process(target=_fetch, args=(weights, backbone))
+    child = multiprocessing.get_context("spawn").Process(target=_fetch, args=(weights, backbone, everything))
     child.start()
     seen, since = -1, time.time()
     while child.is_alive():
@@ -133,10 +133,20 @@ def download(weights, backbone="krea"):
     for f in glob.glob(os.path.join(weights, "**", "*.incomplete"), recursive=True):
         os.remove(f)
     os.environ["HF_HUB_DISABLE_XET"] = "1"
-    _fetch(weights, backbone)
+    _fetch(weights, backbone, everything)
 
 
-def _fetch(weights, backbone):
+T5 = "models_t5_umt5-xxl-enc-bf16.pth"
+
+
+def fetch_text_encoder(weights):
+    """Krea's text encoder (11 GB) is fetched the first time a prompt needs it; the built-in examples do not."""
+    if not os.path.exists(os.path.join(weights, "Wan2.1-T2V-1.3B", T5)):
+        print("fetching the text encoder (11 GB, once); the built-in example prompts run without it", flush=True)
+        _fetch(weights, "krea-text-encoder")   # in this process: it may be running inside ComfyUI
+
+
+def _fetch(weights, backbone, everything=False):
     """Download every piece at once, and only the files the pipeline reads."""
     from concurrent.futures import ThreadPoolExecutor
     from huggingface_hub import hf_hub_download, snapshot_download
@@ -168,11 +178,13 @@ def _fetch(weights, backbone):
                     "diffusion_pytorch_model*", "google/umt5-xxl/*"])]
     else:
         # the 14B and 1.3B transformers are built from config.json and filled from the two checkpoints, so Wan's own
-        # 1.3B weights are not fetched; the Wan folder supplies the text encoder, tokenizer and VAE
-        jobs = [one("krea/krea-realtime-video", "krea-realtime-video-14b.safetensors", weights), krea_drafter,
-                many("Wan-AI/Wan2.1-T2V-1.3B", os.path.join(weights, "Wan2.1-T2V-1.3B"), allow_patterns=[
-                    "config.json", "Wan2.1_VAE.pth", "models_t5_umt5-xxl-enc-bf16.pth", "google/umt5-xxl/*"]),
-                one("Wan-AI/Wan2.1-T2V-14B", "config.json", os.path.join(weights, "Wan2.1-T2V-14B"))]
+        # 1.3B weights are not fetched; the Wan folder supplies the tokenizer, the VAE and (with --all, or on the
+        # first prompt that is not a built-in example) the text encoder
+        wan = ["config.json", "Wan2.1_VAE.pth", "google/umt5-xxl/*"] + ([T5] if everything or backbone == "krea-text-encoder" else [])
+        jobs = [many("Wan-AI/Wan2.1-T2V-1.3B", os.path.join(weights, "Wan2.1-T2V-1.3B"), allow_patterns=wan)]
+        if backbone == "krea":
+            jobs += [one("krea/krea-realtime-video", "krea-realtime-video-14b.safetensors", weights), krea_drafter,
+                     one("Wan-AI/Wan2.1-T2V-14B", "config.json", os.path.join(weights, "Wan2.1-T2V-14B"))]
     with ThreadPoolExecutor(len(jobs)) as pool:
         for r in [pool.submit(j) for j in jobs]:
             r.result()
@@ -278,7 +290,7 @@ def generate(a):
             sys.exit("--steps, --image and --video apply to the Krea backbone only")
         return generate_longlive(a)
     import torch
-    from .model_krea import Models
+    from .model_krea import Models, cached_prompt_embeds
     from .schedule import max_draft_run, uniform_k
     torch.set_grad_enabled(False)
     if a.image and a.video:
@@ -295,9 +307,10 @@ def generate(a):
         from PIL import Image
         image = Image.open(a.image).convert("RGB")
         print(f"start image: {a.image} ({image.size[0]}x{image.size[1]}, resized to 832x480)")
-    models = Models(a.weights, attention=a.attention)
+    embeds = cached_prompt_embeds(a.prompt)   # built-in example prompts: no text encoder to fetch or load
+    models = Models(a.weights, attention=a.attention, text_encoder=embeds is None)
     print(f"attention backend: {models.attention} on {torch.cuda.get_device_name(0)}; {a.steps} denoising steps")
-    sess, frames, secs = run(models, a.prompt, a.k, a.blocks, a.seed, steps=a.steps, start_image=image,
+    sess, frames, secs = run(models, a.prompt, a.k, a.blocks, a.seed, embeds=embeds, steps=a.steps, start_image=image,
                              input_video=a.video, strength=a.strength)
     if a.video:
         print(f"video-to-video from {a.video} at strength {a.strength}: {sess.num_blocks} blocks, "
@@ -314,6 +327,8 @@ def main(argv=None):
     d = sub.add_parser("download", help="fetch the backbone's weights from Hugging Face")
     d.add_argument("--backbone", choices=BACKBONES, default="krea")
     d.add_argument("--weights", default="weights")
+    d.add_argument("--all", action="store_true", help="Krea: also fetch the 11 GB text encoder now; otherwise it is "
+                   "fetched the first time a prompt that is not a built-in example needs it")
     g = sub.add_parser("generate", help="text to video with StrideAR")
     g.add_argument("--prompt", help="text prompt (or use --example)")
     g.add_argument("--example", help="a prompt from the curated set, with its backbone, seed and k (see: stridear examples)")
@@ -342,7 +357,7 @@ def main(argv=None):
     sub.add_parser("examples", help="list the curated prompts")
     a = ap.parse_args(argv)
     if a.cmd == "download":
-        download(a.weights, a.backbone)
+        download(a.weights, a.backbone, a.all)
     elif a.cmd == "examples":
         list_examples()
     else:
