@@ -89,6 +89,8 @@ def _hub(fn, *args, **kw):
 
 
 def download(weights, backbone="krea"):
+    # Plain HTTP by default: the Xet transfer has frozen mid-download on cloud GPUs. HF_HUB_DISABLE_XET=0 turns it back on.
+    os.environ.setdefault("HF_HUB_DISABLE_XET", "1")
     from huggingface_hub import hf_hub_download, snapshot_download
     os.makedirs(weights, exist_ok=True)
     if backbone == "helios":
