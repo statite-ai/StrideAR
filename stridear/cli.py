@@ -88,35 +88,94 @@ def _hub(fn, *args, **kw):
             time.sleep(wait)
 
 
+STALL_SECONDS = 120  # the fast transfer has frozen mid-download on cloud GPUs; after this long with no bytes, use HTTP
+
+
+def _disk_bytes(*dirs):
+    n = 0
+    for d in dirs:
+        for root, _, files in os.walk(d):
+            for f in files:
+                try:
+                    n += os.stat(os.path.join(root, f)).st_blocks * 512
+                except OSError:
+                    pass
+    return n
+
+
 def download(weights, backbone="krea"):
-    # Plain HTTP by default: the Xet transfer has frozen mid-download on cloud GPUs. HF_HUB_DISABLE_XET=0 turns it back on.
-    os.environ.setdefault("HF_HUB_DISABLE_XET", "1")
-    from huggingface_hub import hf_hub_download, snapshot_download
+    """Fetch the weights with Hugging Face's fast (Xet) transfer; if it stops writing, finish over plain HTTP."""
+    import glob
+    import multiprocessing
     os.makedirs(weights, exist_ok=True)
-    if backbone == "helios":
-        for name, skip in (("Helios-Base", "transformer_init/*"), ("Helios-Distilled", "transformer_ode/*")):
-            _hub(snapshot_download, f"BestWishYsh/{name}", local_dir=os.path.join(weights, name), ignore_patterns=[skip])
-        print(f"weights ready in {weights}")
+    if os.environ.get("HF_HUB_DISABLE_XET", "0").lower() in ("1", "true", "yes", "on"):
+        return _fetch(weights, backbone)
+    os.environ.setdefault("HF_XET_HIGH_PERFORMANCE", "1")
+    from huggingface_hub import constants
+    xet = os.environ.get("HF_XET_CACHE") or os.path.join(constants.HF_HOME, "xet")
+    child = multiprocessing.get_context("spawn").Process(target=_fetch, args=(weights, backbone))
+    child.start()
+    seen, since = -1, time.time()
+    while child.is_alive():
+        child.join(5)
+        now = _disk_bytes(weights, xet)
+        if now != seen:
+            seen, since = now, time.time()
+        elif time.time() - since > STALL_SECONDS:
+            child.kill()
+            child.join()
+            break
+    else:
+        if child.exitcode:
+            sys.exit(child.exitcode)
         return
-    if backbone == "longlive":
+    print(f"the fast transfer wrote nothing for {STALL_SECONDS} s; finishing over plain HTTP (finished files are kept)", flush=True)
+    for f in glob.glob(os.path.join(weights, "**", "*.incomplete"), recursive=True):
+        os.remove(f)
+    os.environ["HF_HUB_DISABLE_XET"] = "1"
+    _fetch(weights, backbone)
+
+
+def _fetch(weights, backbone):
+    """Download every piece at once, and only the files the pipeline reads."""
+    from concurrent.futures import ThreadPoolExecutor
+    from huggingface_hub import hf_hub_download, snapshot_download
+
+    def one(repo, name, to):
+        return lambda: _hub(hf_hub_download, repo, name, local_dir=to)
+
+    def many(repo, to, **kw):
+        return lambda: _hub(snapshot_download, repo, local_dir=to, **kw)
+
+    def krea_drafter():
+        dst = os.path.join(weights, "self_forcing_dmd.pt")
+        if not os.path.exists(dst):
+            os.replace(_hub(hf_hub_download, "gdhe17/Self-Forcing", "checkpoints/self_forcing_dmd.pt", local_dir=weights), dst)
+
+    if backbone == "helios":
+        # Helios-Distilled reuses Helios-Base's text encoder, tokenizer and VAE, so only its transformer is fetched
+        jobs = [many("BestWishYsh/Helios-Base", os.path.join(weights, "Helios-Base"), ignore_patterns=["transformer_init/*"]),
+                many("BestWishYsh/Helios-Distilled", os.path.join(weights, "Helios-Distilled"),
+                     ignore_patterns=["transformer_ode/*", "text_encoder/*", "tokenizer/*", "vae/*"])]
+    elif backbone == "longlive":
         # target: the 4-step generator; drafter: the same generator with the 2-step DMD LoRA merged, published in BF16
         # inside NVIDIA's NVFP4 2-step repository as model_te.pt; base: Wan2.2-TI2V-5B (VAE, T5, tokenizer, config)
-        _hub(hf_hub_download, "Efficient-Large-Model/LongLive-2.0-5B", "model_bf16.pt", local_dir=os.path.join(weights, "LongLive-2.0-5B"))
-        _hub(hf_hub_download, "Efficient-Large-Model/LongLive-2.0-5B-NVFP4-S2", "model_te.pt", local_dir=os.path.join(weights, "LongLive-2.0-5B-S2"))
         wan = os.path.join(weights, "wan_models", "Wan2.2-TI2V-5B")
-        for f in ("Wan2.2_VAE.pth", "models_t5_umt5-xxl-enc-bf16.pth", "config.json", "configuration.json",
-                  "diffusion_pytorch_model.safetensors.index.json", "diffusion_pytorch_model-00001-of-00003.safetensors",
-                  "diffusion_pytorch_model-00002-of-00003.safetensors", "diffusion_pytorch_model-00003-of-00003.safetensors",
-                  "google/umt5-xxl/special_tokens_map.json", "google/umt5-xxl/spiece.model", "google/umt5-xxl/tokenizer.json",
-                  "google/umt5-xxl/tokenizer_config.json"):
-            _hub(hf_hub_download, "Wan-AI/Wan2.2-TI2V-5B", f, local_dir=wan)
-        print(f"weights ready in {weights}")
-        return
-    _hub(hf_hub_download, "krea/krea-realtime-video", "krea-realtime-video-14b.safetensors", local_dir=weights)
-    p = _hub(hf_hub_download, "gdhe17/Self-Forcing", "checkpoints/self_forcing_dmd.pt", local_dir=weights)
-    os.replace(p, os.path.join(weights, "self_forcing_dmd.pt"))
-    _hub(snapshot_download, "Wan-AI/Wan2.1-T2V-1.3B", local_dir=os.path.join(weights, "Wan2.1-T2V-1.3B"))
-    _hub(hf_hub_download, "Wan-AI/Wan2.1-T2V-14B", "config.json", local_dir=os.path.join(weights, "Wan2.1-T2V-14B"))
+        jobs = [one("Efficient-Large-Model/LongLive-2.0-5B", "model_bf16.pt", os.path.join(weights, "LongLive-2.0-5B")),
+                one("Efficient-Large-Model/LongLive-2.0-5B-NVFP4-S2", "model_te.pt", os.path.join(weights, "LongLive-2.0-5B-S2")),
+                many("Wan-AI/Wan2.2-TI2V-5B", wan, allow_patterns=[
+                    "Wan2.2_VAE.pth", "models_t5_umt5-xxl-enc-bf16.pth", "config.json", "configuration.json",
+                    "diffusion_pytorch_model*", "google/umt5-xxl/*"])]
+    else:
+        # the 14B and 1.3B transformers are built from config.json and filled from the two checkpoints, so Wan's own
+        # 1.3B weights are not fetched; the Wan folder supplies the text encoder, tokenizer and VAE
+        jobs = [one("krea/krea-realtime-video", "krea-realtime-video-14b.safetensors", weights), krea_drafter,
+                many("Wan-AI/Wan2.1-T2V-1.3B", os.path.join(weights, "Wan2.1-T2V-1.3B"), allow_patterns=[
+                    "config.json", "Wan2.1_VAE.pth", "models_t5_umt5-xxl-enc-bf16.pth", "google/umt5-xxl/*"]),
+                one("Wan-AI/Wan2.1-T2V-14B", "config.json", os.path.join(weights, "Wan2.1-T2V-14B"))]
+    with ThreadPoolExecutor(len(jobs)) as pool:
+        for r in [pool.submit(j) for j in jobs]:
+            r.result()
     print(f"weights ready in {weights}")
 
 
