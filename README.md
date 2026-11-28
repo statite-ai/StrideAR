@@ -30,7 +30,7 @@ package). All weights are public.
 On a shared cloud machine, log in to Hugging Face first (`hf auth login`, a free account is enough): anonymous
 downloads from shared IPs are often rate-limited.
 
-**Krea Realtime 14B** (about 50 GB download; a 26.6 s video generates in under a minute on an H100, after about 3 minutes of model loading)
+**Krea Realtime 14B** (about 46 GB download; a 26.6 s video generates in under a minute on an H100, after about 3 minutes of model loading)
 
 ```bash
 git clone https://github.com/statite-ai/StrideAR && cd StrideAR
@@ -40,7 +40,7 @@ stridear download --backbone krea
 stridear generate --backbone krea --prompt "A papercraft coral reef full of colorful fish" --k 2 --out reef.mp4
 ```
 
-**Helios 14B** (about 150 GB download for the two models on disk, about 66 GB of GPU memory while generating; a 74 s
+**Helios 14B** (about 138 GB download for the two models on disk, about 66 GB of GPU memory while generating; a 74 s
 video generates in under 5 minutes on an H100 at k = 2, after about 1 minute of model loading)
 
 ```bash
