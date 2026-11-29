@@ -5,7 +5,7 @@ from typing import Optional
 import torch
 import torch.nn as nn
 
-from wan_5b.modules.vae2_2 import (
+from stridear._vendor.longlive.wan_5b.modules.vae2_2 import (
     CausalConv3d,
     Decoder3d,
     Encoder3d,

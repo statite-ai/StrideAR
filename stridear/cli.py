@@ -6,35 +6,18 @@ import os
 import sys
 import time
 
+from .schedule import FPS, LONGLIVE_FPS, blocks_for_seconds, fps, frames_for_blocks  # noqa: F401  (also used via cli)
+
 H_DEFAULT = 36  # Krea: 426 frames (26.6 s at 16 fps); Helios: 1185 frames (74 s). The tested length.
-FPS = 16
 BACKBONES = ("krea", "helios", "longlive")
 # LongLive-2.0: blocks of 8 latent frames = 32 video frames at 24 fps; 24 blocks = 765 frames = 31.9 s, the tested length
-LONGLIVE_H_DEFAULT, LONGLIVE_FPS, LONGLIVE_K_DEFAULT = 24, 24, 2
+LONGLIVE_H_DEFAULT, LONGLIVE_K_DEFAULT = 24, 2
 
 
 def h_default(backbone):
     return LONGLIVE_H_DEFAULT if backbone == "longlive" else H_DEFAULT
 
-
-def fps(backbone):
-    return LONGLIVE_FPS if backbone == "longlive" else FPS
 EXAMPLES = os.path.join(os.path.dirname(__file__), "examples.json")
-
-
-def frames_for_blocks(backbone, blocks):
-    """Frames in the output video. Krea: 12 per block, minus 6 trimmed from the first block. Helios: 33 per chunk,
-    trimmed to 4n + 1 as in HeliosPipeline."""
-    if backbone == "helios":
-        return (33 * blocks - 1) // 4 * 4 + 1
-    if backbone == "longlive":
-        return 32 * blocks - 3
-    return 12 * blocks - 6
-
-
-def blocks_for_seconds(backbone, seconds):
-    """The block count whose video length is closest to the requested seconds (at least 1 block)."""
-    return min(range(1, 1000), key=lambda h: abs(frames_for_blocks(backbone, h) / fps(backbone) - seconds))
 
 
 def load_example(name):

@@ -108,6 +108,32 @@ model = HeliosStrideAR("weights-helios", prompts=["A papercraft coral reef"])
 latents, frames, chunk_seconds = model.generate("A papercraft coral reef", uniform_k(7, 36), num_chunks=36, seed=42)
 ```
 
+## Use from Python
+
+For programs that host StrideAR (the [ComfyUI node](https://github.com/statite-ai/ComfyUI-StrideAR) uses exactly this).
+These names are the supported interface and stay importable from these paths; everything else may move.
+
+```python
+import stridear                                   # stridear.__version__
+from stridear import uniform_k, blocks_for_seconds
+from stridear.model_krea import Models, StrideARSession
+
+models = Models("weights")                        # may be called again with another folder
+blocks = blocks_for_seconds("krea", 26.6)         # 36
+embeds = models.encode_prompts([prompt])[prompt]
+session = StrideARSession(models, prompt, seed=42, num_blocks=blocks, anchors=uniform_k(7, blocks),
+                          prompt_embeds=embeds, frame_callback=on_frames)   # on_frames(pixels, cuda_event) per block
+for _ in range(blocks):
+    session.generate_block()
+latents = session.all_latents
+```
+
+`Models(weights, timestep_shift=5.0, attention=None, text_encoder=True, transformer_device="cuda",
+text_encoder_device="cuda")` holds `target`, `drafter`, `text_encoder`, `vae_encoder` and `vae_decoder`. With
+`transformer_device="cpu"` the two transformers are loaded into RAM and never occupy GPU memory while loading; with
+`text_encoder_device="cpu"` the text encoder is in RAM by the time the transformers load. A host that passes `"cpu"`
+moves each model to the GPU while it runs. The weights are the same either way, so the latents are too.
+
 ## Check your setup
 
 ```bash
@@ -188,13 +214,18 @@ Per-run speeds and per-video scores are in `results/longlive2/` (H100) and `resu
 
 StrideAR's own code (`stridear/schedule.py`, `stridear/attention.py`, `stridear/cli.py`, `stridear/benchmark.py`,
 `stridear/model_helios.py`, `stridear/model_longlive.py`) is
-Apache-2.0 (`LICENSE`). `stridear/_vendor/helios/` is copied unchanged from
+Apache-2.0 (`LICENSE`), as is `tools/namespace_vendor.py`. `stridear/_vendor/helios/` is copied unchanged from
 [Helios](https://github.com/PKU-YuanGroup/Helios) (Apache-2.0, `stridear/_vendor/helios/LICENSE.txt`), and
-`stridear/_vendor/longlive/` is the inference part of [LongLive](https://github.com/NVlabs/LongLive) `LongLive2.0/`,
-copied unchanged (Apache-2.0, `stridear/_vendor/longlive/LICENSE`; the source commit is in `UPSTREAM_COMMIT`).
+`stridear/_vendor/longlive/` is the inference part of [LongLive](https://github.com/NVlabs/LongLive) `LongLive2.0/`
+(Apache-2.0, `stridear/_vendor/longlive/LICENSE`; the source commit is in `UPSTREAM_COMMIT`).
 
 The Krea Realtime backend (`stridear/model_krea.py`) is adapted from Krea's code, and `stridear/_vendor/krea/` is copied
-from it; both are CC BY-NC-SA 4.0 (`stridear/_vendor/krea/LICENSE.md`), which allows non-commercial use only. See
-`stridear/_vendor/krea/NOTICE.md` for the source commit and the one change made.
+from it; both are CC BY-NC-SA 4.0 (`stridear/_vendor/krea/LICENSE.md`), which allows non-commercial use only.
+
+The vendored code is imported as `stridear._vendor.<backbone>.<module>`. To make that work,
+`tools/namespace_vendor.py` rewrites the imports of each upstream's own top-level modules to that path (10 import
+lines in the Krea code, 71 in LongLive, none in Helios) and adds empty `__init__.py` files; re-run it after an
+upstream bump. Each `NOTICE.md` (`stridear/_vendor/<backbone>/NOTICE.md`) gives the source commit and every change
+made.
 
 Model weights carry their own licenses on Hugging Face.

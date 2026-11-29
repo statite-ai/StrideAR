@@ -4,13 +4,13 @@ import os
 import torch
 from torch import nn
 
-from utils.scheduler import SchedulerInterface, FlowMatchScheduler
+from stridear._vendor.longlive.utils.scheduler import SchedulerInterface, FlowMatchScheduler
 
-from wan_5b.modules.tokenizers import HuggingfaceTokenizer
-from wan_5b.modules.model import WanModel
-from wan_5b.modules.vae2_2 import _video_vae
-from wan_5b.modules.t5 import umt5_xxl
-from wan_5b.modules.causal_model import CausalWanModel
+from stridear._vendor.longlive.wan_5b.modules.tokenizers import HuggingfaceTokenizer
+from stridear._vendor.longlive.wan_5b.modules.model import WanModel
+from stridear._vendor.longlive.wan_5b.modules.vae2_2 import _video_vae
+from stridear._vendor.longlive.wan_5b.modules.t5 import umt5_xxl
+from stridear._vendor.longlive.wan_5b.modules.causal_model import CausalWanModel
 
 
 class WanTextEncoder(torch.nn.Module):
@@ -326,7 +326,7 @@ class WanDiffusionWrapper(torch.nn.Module):
         options: dict | None = None,
         suppress_errors: bool = True,
     ) -> bool:
-        from utils.torch_compile_utils import configure_module_call_torch_compile
+        from stridear._vendor.longlive.utils.torch_compile_utils import configure_module_call_torch_compile
 
         self._compiled_model_call = configure_module_call_torch_compile(
             self.model,
@@ -350,7 +350,7 @@ class WanDiffusionWrapper(torch.nn.Module):
         kv_cache = kwargs.get("kv_cache", None)
         if kv_cache is not None and len(kv_cache) > 0:
             try:
-                from wan_5b.modules.causal_model import _CURRENT_GRID_META
+                from stridear._vendor.longlive.wan_5b.modules.causal_model import _CURRENT_GRID_META
                 first_block_cache = kv_cache[0]
                 _CURRENT_GRID_META["global_end_index"] = int(
                     first_block_cache["global_end_index"].item()
@@ -572,7 +572,7 @@ def build_vae_5b(args):
         return WanVAEWrapper()
 
     if vae_type in _MG_LIGHTVAE_DEFAULT_PATHS:
-        from utils.lightvae_5b_wrapper import LightVAE5BWrapper
+        from stridear._vendor.longlive.utils.lightvae_5b_wrapper import LightVAE5BWrapper
 
         return LightVAE5BWrapper(vae_path=_MG_LIGHTVAE_DEFAULT_PATHS[vae_type])
 

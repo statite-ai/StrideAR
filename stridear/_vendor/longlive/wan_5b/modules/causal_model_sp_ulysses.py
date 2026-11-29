@@ -16,16 +16,16 @@ import torch.nn.functional as F
 from diffusers.configuration_utils import ConfigMixin, register_to_config
 from diffusers.models.modeling_utils import ModelMixin
 
-from wan_5b.modules.attention import attention
-from wan_5b.modules.model import (
+from stridear._vendor.longlive.wan_5b.modules.attention import attention
+from stridear._vendor.longlive.wan_5b.modules.model import (
     WanRMSNorm,
     WanLayerNorm,
     rope_apply,
     rope_params,
     sinusoidal_embedding_1d,
 )
-from wan_5b.modules.causal_model import causal_rope_apply, MultiShotT2VCrossAttention
-from wan_5b.distributed.sp_ulysses_inference import (
+from stridear._vendor.longlive.wan_5b.modules.causal_model import causal_rope_apply, MultiShotT2VCrossAttention
+from stridear._vendor.longlive.wan_5b.distributed.sp_ulysses_inference import (
     get_sp_rank,
     get_sp_world_size,
     is_sp_enabled,

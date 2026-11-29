@@ -4,13 +4,13 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "stridear"
-version = "0.1.0"
+version = "0.2.0"
 description = "StrideAR: distributed target blocks for fast autoregressive video generation"
 readme = "README.md"
 requires-python = ">=3.10"
 # Apache-2.0, except stridear/model_krea.py and stridear/_vendor/krea/ (CC-BY-NC-SA-4.0); see README "License"
 license = "Apache-2.0 AND CC-BY-NC-SA-4.0"
-license-files = ["LICENSE", "stridear/_vendor/helios/LICENSE.txt", "stridear/_vendor/krea/LICENSE.md", "stridear/_vendor/krea/NOTICE.md", "stridear/_vendor/longlive/LICENSE"]
+license-files = ["LICENSE", "stridear/_vendor/helios/LICENSE.txt", "stridear/_vendor/krea/LICENSE.md", "stridear/_vendor/krea/NOTICE.md", "stridear/_vendor/longlive/LICENSE", "stridear/_vendor/helios/NOTICE.md", "stridear/_vendor/longlive/NOTICE.md"]
 authors = [{ name = "Hudeifa Hassan", email = "hudeifa@statite.ai" }]
 dependencies = [
     "torch",

@@ -16,6 +16,7 @@ one; exact, the target cache is bit for bit what a target-only run would hold fo
 the last 3 blocks, the attention window; exact when the gap is at most 3 blocks).
 """
 import contextlib
+import importlib
 import os
 import sys
 import time
@@ -25,8 +26,13 @@ import torch
 _VENDOR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "_vendor", "longlive")
 # Inside LongLive's own repository its modules (pipeline, utils, wan_5b) are already importable: use those.
 _HOST = "wan_5b" in sys.modules
-if not _HOST and _VENDOR not in sys.path:
-    sys.path.insert(0, _VENDOR)
+_ROOT = "" if _HOST else "stridear._vendor.longlive."
+
+
+def _longlive(name):
+    """LongLive's module `name` (e.g. "utils.config"): the host's in host mode, otherwise the vendored copy."""
+    return importlib.import_module(_ROOT + name)
+
 
 FPS = 24
 NUM_FRAME_PER_BLOCK = 8
@@ -46,6 +52,7 @@ def _install_attention(backend=None):
     FlashAttention 4 path (`flash_attn.cute`). Returns the kernel name."""
     from . import attention as A
     name = A.select(backend)
+    attention = _ROOT + "wan_5b.modules.attention"
     if name == "fa3":
         if "flash_attn_interface" not in sys.modules:
             try:
@@ -55,7 +62,7 @@ def _install_attention(backend=None):
                 sys.modules["flash_attn_interface"] = get_kernel("kernels-community/flash-attn3")
         os.environ["LLV2_USE_FA3"] = "1"
         os.environ.pop("LLV2_USE_FA4", None)
-        m = sys.modules.get("wan_5b.modules.attention")
+        m = sys.modules.get(attention)
         if m is not None:            # already imported (inside LongLive's own scripts): patch its module globals
             m.flash_attn_interface = sys.modules["flash_attn_interface"]
             m.FLASH_ATTN_3_AVAILABLE = True
@@ -63,17 +70,27 @@ def _install_attention(backend=None):
     elif name == "fa4":
         os.environ["LLV2_USE_FA4"] = "1"
         os.environ.pop("LLV2_USE_FA3", None)
-        m = sys.modules.get("wan_5b.modules.attention")
+        m = sys.modules.get(attention)
         if m is not None:
             m._USE_FA4, m._USE_FA3 = True, False
     else:
         os.environ.pop("LLV2_USE_FA3", None)
         os.environ.pop("LLV2_USE_FA4", None)
-    if not _HOST and sys.path[0] != _VENDOR:
-        if _VENDOR in sys.path:
-            sys.path.remove(_VENDOR)
-        sys.path.insert(0, _VENDOR)
+    if not _HOST:
+        _check_attention(_longlive("wan_5b.modules.attention"), name)
     return name
+
+
+def _check_attention(m, name):
+    """The vendored attention module reads its kernel choice from the environment when it is first imported and from
+    its module globals afterwards. Fail here if it did not take the kernel `name`, instead of running another one."""
+    want = {"fa3": (True, False), "fa4": (False, True)}.get(name, (False, False))
+    got = (m._USE_FA3, m._USE_FA4)
+    installed = {"fa3": m.FLASH_ATTN_3_AVAILABLE, "fa4": m.FLASH_ATTN_4_AVAILABLE, "fa2": m.FLASH_ATTN_2_AVAILABLE}[name]
+    if got != want or not installed:
+        raise RuntimeError(f"{m.__name__} did not take attention kernel {name!r}: _USE_FA3, _USE_FA4 = {got}, "
+                           f"its import of that kernel {'succeeded' if installed else 'failed'}")
+    _install_attention.checked = m.__name__
 
 
 @contextlib.contextmanager
@@ -98,10 +115,10 @@ class Models:
             if not os.path.exists(os.path.join(self.weights, p)):
                 raise FileNotFoundError(f"{p} not found in {self.weights}; run: stridear download --backbone longlive")
         self.attention = _install_attention(attention)
-        from pipeline import CausalDiffusionInferencePipeline
-        from utils.config import normalize_config
-        from utils.inference_utils import load_generator_checkpoint
-        from utils.wan_5b_wrapper import WanDiffusionWrapper
+        CausalDiffusionInferencePipeline = _longlive("pipeline").CausalDiffusionInferencePipeline
+        normalize_config = _longlive("utils.config").normalize_config
+        load_generator_checkpoint = _longlive("utils.inference_utils").load_generator_checkpoint
+        WanDiffusionWrapper = _longlive("utils.wan_5b_wrapper").WanDiffusionWrapper
         torch.set_grad_enabled(False)
         config = normalize_config(OmegaConf.load(os.path.join(_VENDOR, "configs", "inference.yaml")))
         config.inference.streaming_vae = False
@@ -309,7 +326,8 @@ class LongLiveStrideAR:
 
     def generate(self, prompt, anchors, num_blocks, seed, decode=True):
         """anchors: the target's blocks (e.g. uniform_k(k, num_blocks)); an empty set drafts every block."""
-        from utils.inference_utils import prepare_single_prompt_inputs, video_to_uint8
+        inference_utils = _longlive("utils.inference_utils")
+        prepare_single_prompt_inputs, video_to_uint8 = inference_utils.prepare_single_prompt_inputs, inference_utils.video_to_uint8
         self.models.config.num_output_frames = num_blocks * self.nfpb
         gen = torch.Generator(device=self.models.device).manual_seed(seed)
         noise, prompts = prepare_single_prompt_inputs(self.models.config, prompt, self.models.device, generator=gen)

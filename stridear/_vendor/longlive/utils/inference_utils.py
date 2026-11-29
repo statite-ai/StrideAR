@@ -20,7 +20,7 @@ import torch
 from einops import rearrange
 from torchvision.io import write_video
 
-from utils.nvfp4_checkpoint import (
+from stridear._vendor.longlive.utils.nvfp4_checkpoint import (
     clean_fsdp_state_dict_keys,
     drop_fouroversix_master_weights,
     is_nvfp4_state_dict,
@@ -80,7 +80,7 @@ def apply_and_merge_lora(
         return False
 
     import peft
-    from utils.lora_utils import configure_lora_for_model
+    from stridear._vendor.longlive.utils.lora_utils import configure_lora_for_model
 
     if device is not None:
         pipeline.generator.to(device=torch.device(device), dtype=dtype)
@@ -239,9 +239,9 @@ def setup_nvfp4_pipeline(
             )
             te_fallback = bool(getattr(config, "model_quant_te_fallback_to_fouroversix", False))
             if te_fallback:
-                from utils.quant import _materialize_mixed_quantized_weights_for_inference as materialize_fn
+                from stridear._vendor.longlive.utils.quant import _materialize_mixed_quantized_weights_for_inference as materialize_fn
             else:
-                from utils.quant import _materialize_transformer_engine_weights_for_inference as materialize_fn
+                from stridear._vendor.longlive.utils.quant import _materialize_transformer_engine_weights_for_inference as materialize_fn
         else:
             pipeline.generator.model, _ = quantize_model_for_fouroversix_nvfp4(
                 pipeline.generator.model,
@@ -249,7 +249,7 @@ def setup_nvfp4_pipeline(
                 keep_master_weights=False,
                 verbose=verbose,
             )
-            from utils.quant import _materialize_quantized_weights_for_inference as materialize_fn
+            from stridear._vendor.longlive.utils.quant import _materialize_quantized_weights_for_inference as materialize_fn
 
         pipeline.to(dtype=torch.bfloat16)
         materialize_fn(pipeline.generator.model, target_device=device)

@@ -5,10 +5,10 @@ from typing import Tuple
 import random
 import torch
 
-from model.base import BaseModel
-from pipeline import CausalDiffusionInferencePipeline
-from utils.i2v_conditioning import _overwrite_i2v_context, _zero_i2v_context_timestep
-from utils.wan_5b_wrapper import WanDiffusionWrapper, WanTextEncoder, WanVAEWrapper
+from stridear._vendor.longlive.model.base import BaseModel
+from stridear._vendor.longlive.pipeline import CausalDiffusionInferencePipeline
+from stridear._vendor.longlive.utils.i2v_conditioning import _overwrite_i2v_context, _zero_i2v_context_timestep
+from stridear._vendor.longlive.utils.wan_5b_wrapper import WanDiffusionWrapper, WanTextEncoder, WanVAEWrapper
 
 
 class CausalDiffusion(BaseModel):
@@ -59,7 +59,7 @@ class CausalDiffusion(BaseModel):
         self.er_block_offset = 0     # global block offset for THIS rank
         er_cfg = getattr(args, "error_recycling", None)
         if er_cfg is not None and getattr(er_cfg, "enabled", False):
-            from utils.error_buffer import build_error_buffer
+            from stridear._vendor.longlive.utils.error_buffer import build_error_buffer
             cfg_dict = er_cfg if isinstance(er_cfg, dict) else dict(er_cfg)
             cfg_dict.setdefault("num_train_timesteps", self.num_train_timestep)
             sp_size = int(getattr(args, "sequence_parallel_size", 1) or 1)
@@ -499,7 +499,7 @@ class CausalDiffusion(BaseModel):
             return self._collect_local_items(buffer, error, index, batch_size, num_frame)
 
         if buffer.num_blocks > 0:
-            from wan_5b.distributed.sp_training import get_data_parallel_group
+            from stridear._vendor.longlive.wan_5b.distributed.sp_training import get_data_parallel_group
             comm_group = get_data_parallel_group()
             if comm_group is None:
                 return self._collect_local_items(buffer, error, index, batch_size, num_frame)

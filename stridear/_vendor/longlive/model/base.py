@@ -7,10 +7,10 @@ import torch.distributed as dist
 import torch
 import math
 
-from pipeline import SelfForcingTrainingPipeline
-from utils.config import section_get
-from utils.loss import get_denoising_loss
-from utils.wan_5b_wrapper import WanDiffusionWrapper, WanTextEncoder, WanVAEWrapper
+from stridear._vendor.longlive.pipeline import SelfForcingTrainingPipeline
+from stridear._vendor.longlive.utils.config import section_get
+from stridear._vendor.longlive.utils.loss import get_denoising_loss
+from stridear._vendor.longlive.utils.wan_5b_wrapper import WanDiffusionWrapper, WanTextEncoder, WanVAEWrapper
 
 
 def build_default_denoising_step_list(sampling_steps, num_train_timesteps=1000, shift=1.0, include_zero=True):
@@ -416,7 +416,7 @@ class SelfForcingModel(BaseModel):
         All frames are processed at once at each denoising step — no KV cache,
         no block-by-block processing.
         """
-        from wan_5b.utils.fm_solvers_unipc import FlowUniPCMultistepScheduler
+        from stridear._vendor.longlive.wan_5b.utils.fm_solvers_unipc import FlowUniPCMultistepScheduler
 
         batch_size, num_frames = noise.shape[:2]
 
