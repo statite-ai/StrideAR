@@ -9,6 +9,7 @@ Per block b of H blocks (3 latent frames each, 5 denoising steps by default):
   3. target block (b in the schedule): the 14B target denoises it; otherwise the 1.3B drafter does
   4. commit the latents, VAE-decode, emit frames
 """
+import importlib
 import os
 import sys
 import time
@@ -17,32 +18,38 @@ from pathlib import Path
 
 import torch
 
-_VENDOR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "_vendor", "krea")
 # Inside Krea's own server its modules (wan, utils, v2v) are already imported: use those, not the vendored copy.
 _HOST = "wan" in sys.modules
-if not _HOST and _VENDOR not in sys.path:
-    sys.path.insert(0, _VENDOR)
+_ROOT = "" if _HOST else "stridear._vendor.krea."
+
+
+def _krea(name):
+    """Krea's module `name` (e.g. "utils.wan_wrapper"): the host's in host mode, otherwise the vendored copy."""
+    return importlib.import_module(_ROOT + name)
+
+
 os.environ.setdefault("DISABLE_SAGEATTENTION", "1")   # SageAttention changes numerics
 
 
 def _install_attention(backend=None):
     """Route every attention call in the vendored Krea/Wan code through stridear.attention, which picks the kernel for
     this GPU (FlashAttention 3 on Hopper, 4 on Blackwell; see attention.py). Call after MODEL_FOLDER is set."""
-    import importlib
     from . import attention as A
     name = A.select(backend)
-    if not _HOST and sys.path[0] != _VENDOR:          # a kernel package may have put its own `utils` ahead of Krea's
-        if _VENDOR in sys.path:
-            sys.path.remove(_VENDOR)
-        sys.path.insert(0, _VENDOR)
-    importlib.import_module("wan.modules.attention")
+    _krea("wan.modules.attention")
+    wan = _ROOT + "wan"
+    patched = []
     for mod_name, mod in list(sys.modules.items()):
-        if mod_name == "wan" or mod_name.startswith("wan."):
+        if mod_name == wan or mod_name.startswith(wan + "."):
             if hasattr(mod, "flash_attention"):
                 mod.flash_attention = A.flash_attention
+                patched.append(mod_name)
             for flag in ("FLASH_ATTN_2_AVAILABLE", "FLASH_ATTN_3_AVAILABLE"):
                 if hasattr(mod, flag):
                     setattr(mod, flag, True)
+    if not _HOST and wan + ".modules.attention" not in patched:
+        raise RuntimeError(f"no attention module under {wan} was patched; Krea would run its own attention kernel")
+    _install_attention.patched = patched
     return name
 
 
@@ -56,7 +63,7 @@ DRAFTER_CKPT = "self_forcing_dmd.pt"
 
 def _install_config_only_loader():
     """The 14B weights come from Krea's state dict, so Wan2.1-T2V-14B/ holds only config.json: build from config."""
-    from wan.modules.causal_model import CausalWanModel
+    CausalWanModel = _krea("wan.modules.causal_model").CausalWanModel
     if getattr(CausalWanModel, "_stridear_config_only", False):
         return
     orig = CausalWanModel.from_pretrained.__func__
@@ -104,7 +111,7 @@ class _skip_init:
 
 
 def load_wan_wrapper(checkpoint_path, timestep_shift=5.0):
-    from utils.wan_wrapper import WanDiffusionWrapper
+    WanDiffusionWrapper = _krea("utils.wan_wrapper").WanDiffusionWrapper
     sd = load_state_dict_auto(checkpoint_path)
     k0 = sd["model.blocks.0.self_attn.k.weight"]
     model_name = "Wan2.1-T2V-1.3B" if k0.shape[0] == 1536 else "Wan2.1-T2V-14B"
@@ -143,7 +150,7 @@ def cached_prompt_embeds(prompt):
 def load_text_encoder():
     from stridear.cli import fetch_text_encoder
     fetch_text_encoder(os.environ["MODEL_FOLDER"])
-    from utils.wan_wrapper import WanTextEncoder
+    WanTextEncoder = _krea("utils.wan_wrapper").WanTextEncoder
     te = WanTextEncoder()
     te.eval()
     te.to(dtype=torch.bfloat16)
@@ -153,8 +160,9 @@ def load_text_encoder():
 
 
 def load_vae():
-    from demo_utils.vae_block3 import VAEEncoderWrapper, VAEDecoderWrapper
-    from wan.modules.vae import WanVAE
+    vae_block3 = _krea("demo_utils.vae_block3")
+    VAEEncoderWrapper, VAEDecoderWrapper = vae_block3.VAEEncoderWrapper, vae_block3.VAEDecoderWrapper
+    WanVAE = _krea("wan.modules.vae").WanVAE
     vae_path = os.path.join(os.environ["MODEL_FOLDER"], "Wan2.1-T2V-1.3B", "Wan2.1_VAE.pth")
     vae = WanVAE(vae_pth=vae_path, dtype=torch.float16, device=DEV)
     vae_encoder = VAEEncoderWrapper(vae)
@@ -215,8 +223,8 @@ class StrideARSession:
                  kv_cache_num_frames=3, num_denoising_steps=5, timestep_shift=5.0, strength=1.0,
                  keep_first_frame=False, lazy_target_kv=True, skip_draft_on_anchors=True, frame_callback=None,
                  start_image=None, input_video=None):
-        from utils.scheduler import FlowMatchScheduler
-        from v2v import get_denoising_schedule
+        FlowMatchScheduler = _krea("utils.scheduler").FlowMatchScheduler
+        get_denoising_schedule = _krea("v2v").get_denoising_schedule
         self.models = models
         self.prompt = prompt
         self.num_blocks = num_blocks
@@ -291,7 +299,7 @@ class StrideARSession:
     def _noise_from_video(self, path):
         """Krea's video-to-video start: the input video's latents, noised to the first denoising step, replace the
         pure noise each block starts from. The video's length caps the number of blocks."""
-        from v2v import encode_video_latent
+        encode_video_latent = _krea("v2v").encode_video_latent
         s = self.denoising_step_list[0] / 1000
         latents, _ = encode_video_latent(self.models.vae_encoder, encode_vae_cache=[None] * 55, video_path_or_url=path,
                                          height=self.height, width=self.width, stream=False, max_frames=None,
@@ -305,7 +313,7 @@ class StrideARSession:
         """Krea's setup_start_frame: the image (PIL, RGB, any size; resized to the video size) repeated over one
         context window and VAE-encoded to nfpb latent frames."""
         import torchvision.transforms.functional as TF
-        from v2v import encode_video_latent
+        encode_video_latent = _krea("v2v").encode_video_latent
         n = 1 + (self.kv_cache_num_frames - 1) * 4
         t = TF.to_tensor(image).to(dtype=torch.float16).to(DEV).sub_(0.5).mul_(2.0)
         return encode_video_latent(self.models.vae_encoder, [None] * 55, resample_to=16, max_frames=81,
@@ -314,7 +322,7 @@ class StrideARSession:
 
     # ---- context ------------------------------------------------------------------------------------------
     def _clean_context_frames(self):
-        from v2v import encode_video_latent
+        encode_video_latent = _krea("v2v").encode_video_latent
         n = self.kv_cache_num_frames
         clean = self.all_latents[:, :self.current_start_frame]
         if self.keep_first_frame or (self.block_idx - 1) * self.nfpb < n:

@@ -6,9 +6,9 @@ from typing import Optional, Tuple
 import torch
 import time
 
-from model.base import SelfForcingModel
+from stridear._vendor.longlive.model.base import SelfForcingModel
 import torch.distributed as dist
-from utils.i2v_conditioning import (
+from stridear._vendor.longlive.utils.i2v_conditioning import (
     _get_i2v_context_frames,
     _i2v_loss_mask_like,
     _overwrite_i2v_context,
@@ -449,7 +449,7 @@ class DMD(SelfForcingModel):
 
         # Step 3: Compute the denoising loss for the fake critic
         if getattr(self.args, "denoising_loss_type", "flow") == "flow":
-            from utils.wan_5b_wrapper import WanDiffusionWrapper
+            from stridear._vendor.longlive.utils.wan_5b_wrapper import WanDiffusionWrapper
             flow_pred = WanDiffusionWrapper._convert_x0_to_flow_pred(
                 scheduler=self.scheduler,
                 x0_pred=pred_fake_image.flatten(0, 1),

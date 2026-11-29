@@ -1,8 +1,8 @@
 # Adopted from https://github.com/guandeh17/Self-Forcing
 # SPDX-License-Identifier: Apache-2.0
-from utils.wan_5b_wrapper import WanDiffusionWrapper
-from utils.scheduler import SchedulerInterface
-from utils.i2v_conditioning import (
+from stridear._vendor.longlive.utils.wan_5b_wrapper import WanDiffusionWrapper
+from stridear._vendor.longlive.utils.scheduler import SchedulerInterface
+from stridear._vendor.longlive.utils.i2v_conditioning import (
     _overwrite_i2v_context,
     _zero_i2v_context_timestep,
 )
@@ -415,7 +415,7 @@ class SelfForcingTrainingPipeline:
             sampling_steps: Optional[int] = None,
             **conditional_dict
     ) -> torch.Tensor:
-        from wan_5b.utils.fm_solvers_unipc import FlowUniPCMultistepScheduler
+        from stridear._vendor.longlive.wan_5b.utils.fm_solvers_unipc import FlowUniPCMultistepScheduler
 
         batch_size, num_frames, num_channels, height, width = noise.shape
         num_input_frames = initial_latent.shape[1] if initial_latent is not None else 0

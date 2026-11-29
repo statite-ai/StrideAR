@@ -53,7 +53,7 @@ def clean_fsdp_state_dict_keys(state_dict: Mapping[str, torch.Tensor]) -> dict[s
 
 
 def build_model_quantization_config(config, keep_master_weights: bool = False):
-    from utils.quant import ModelQuantizationConfig
+    from stridear._vendor.longlive.utils.quant import ModelQuantizationConfig
 
     quant_cfg = ModelQuantizationConfig(
         scale_rule=getattr(config, "model_quant_scale_rule", "static_6"),
@@ -85,7 +85,7 @@ def _maybe_to_dict(value):
 
 def quantize_model_for_fouroversix_nvfp4(model: nn.Module, config, *, keep_master_weights: bool = False, verbose: bool = True):
     """Replace eligible modules with FourOverSix NVFP4 modules using the runtime config."""
-    from utils.quant import quantize_model_with_filter
+    from stridear._vendor.longlive.utils.quant import quantize_model_with_filter
 
     return quantize_model_with_filter(
         model,
@@ -107,7 +107,7 @@ def quantize_model_for_transformer_engine_nvfp4(
     verbose: bool = True,
 ):
     """Replace eligible modules with TransformerEngine NVFP4 wrappers."""
-    from utils.quant import quantize_model_with_filter
+    from stridear._vendor.longlive.utils.quant import quantize_model_with_filter
 
     use_transformer_engine = True
     te_inference_only = bool(getattr(config, "model_quant_te_inference_only", use_transformer_engine))

@@ -25,7 +25,7 @@ try:
 except ModuleNotFoundError:
     _flex_attention = None
 
-from utils.config import wan_default_config
+from stridear._vendor.longlive.utils.config import wan_default_config
 
 
 DEFAULT_SP_VAE_HALO_LATENTS = 28

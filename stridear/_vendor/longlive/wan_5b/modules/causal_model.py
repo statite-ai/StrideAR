@@ -3,8 +3,8 @@
 # # Copyright 2024-2025 The Alibaba Wan Team Authors. All rights reserved.
 
 from transformers.models.x_clip.modeling_x_clip import x_clip_loss
-from wan_5b.modules.attention import attention
-from wan_5b.modules.model import (
+from stridear._vendor.longlive.wan_5b.modules.attention import attention
+from stridear._vendor.longlive.wan_5b.modules.model import (
     WanRMSNorm,
     rope_apply,
     WanLayerNorm,
@@ -29,7 +29,7 @@ flex_attention = torch.compile(
     flex_attention, dynamic=False, mode="max-autotune-no-cudagraphs")
 
 
-from utils.position_embedding_utils import (
+from stridear._vendor.longlive.utils.position_embedding_utils import (
     compute_temporal_freqs as _compute_temporal_freqs,
     select_temporal_offset_for_sample,
 )
@@ -166,7 +166,7 @@ def causal_rope_apply(x, grid_sizes, freqs, start_frame=0, t_scale=1.0,
             if use_triton_rope:
                 # iter-42: store (cos, sin) fp32 derived once; freqs_i_complex
                 # itself only kept for the legacy fp64 path.
-                from utils.rope_triton import _split_complex_to_cos_sin
+                from stridear._vendor.longlive.utils.rope_triton import _split_complex_to_cos_sin
                 cos_f32, sin_f32 = _split_complex_to_cos_sin(freqs_i_complex)
                 cache_entry = (freqs_i_complex, cos_f32, sin_f32)
             else:
@@ -183,7 +183,7 @@ def causal_rope_apply(x, grid_sizes, freqs, start_frame=0, t_scale=1.0,
             # iter-46: kernel takes full x[i] + seq_len and emits rotated-or-
             # passthrough output in a single launch, eliminating the
             # `.contiguous()` slice + outer `torch.cat`. Bit-exact preserved.
-            from utils.rope_triton import rope_apply_triton
+            from stridear._vendor.longlive.utils.rope_triton import rope_apply_triton
             x_i = rope_apply_triton(x[i], cos_f32, sin_f32, seq_len=seq_len)
         else:
             x_i = torch.view_as_real(x_i * freqs_i).flatten(2)
@@ -557,7 +557,7 @@ class CausalWanSelfAttention(nn.Module):
                 local_start_index = local_end_index - num_new_tokens
 
                 if is_quantized_cache:
-                    from utils.quant import dequantize_kv_cache
+                    from stridear._vendor.longlive.utils.quant import dequantize_kv_cache
 
                     max_blks = int(kv_cache["max_blocks"])
                     blk_sz = int(kv_cache["block_token_size"])
@@ -628,7 +628,7 @@ class CausalWanSelfAttention(nn.Module):
                 local_start_index = local_end_index - num_new_tokens
 
                 if is_quantized_cache:
-                    from utils.quant import dequantize_kv_cache
+                    from stridear._vendor.longlive.utils.quant import dequantize_kv_cache
 
                     new_k_for_cache = key_to_cache
                     if local_start_index == 0:
@@ -868,7 +868,7 @@ class CausalWanAttentionBlock(nn.Module):
         # self-attention
         if use_triton_adaln:
             # iter-43: fused LayerNorm + (1+e[1])*x + e[0] in one Triton kernel.
-            from utils.adaln_triton import adaln_modulate_triton
+            from stridear._vendor.longlive.utils.adaln_triton import adaln_modulate_triton
             modulated_x = adaln_modulate_triton(
                 x, e[1], e[0], frame_seqlen,
                 eps=self.norm1.eps, add_one_to_scale=True,
@@ -909,7 +909,7 @@ class CausalWanAttentionBlock(nn.Module):
                                     context_lens, crossattn_cache=crossattn_cache, is_teacher_forcing=is_tf)
             if use_triton_adaln:
                 # iter-43: fused LayerNorm + (1+e[4])*x + e[3] in one Triton kernel.
-                from utils.adaln_triton import adaln_modulate_triton
+                from stridear._vendor.longlive.utils.adaln_triton import adaln_modulate_triton
                 ffn_in = adaln_modulate_triton(
                     x, e[4], e[3], frame_seqlen,
                     eps=self.norm2.eps, add_one_to_scale=True,
@@ -1393,7 +1393,7 @@ class CausalWanModel(ModelMixin, ConfigMixin):
                     new_v = update_info["new_v"]
 
                     if is_quantized:
-                        from utils.quant import copy_quantized_into, quantize_to_fp4
+                        from stridear._vendor.longlive.utils.quant import copy_quantized_into, quantize_to_fp4
 
                         blk_sz = int(cache["block_token_size"])
                         sink_blks = sink_tokens // blk_sz
@@ -1454,7 +1454,7 @@ class CausalWanModel(ModelMixin, ConfigMixin):
                     new_k = update_info["new_k"]
                     new_v = update_info["new_v"]
                     if is_quantized:
-                        from utils.quant import copy_quantized_into, quantize_to_fp4
+                        from stridear._vendor.longlive.utils.quant import copy_quantized_into, quantize_to_fp4
 
                         blk_sz = int(cache["block_token_size"])
                         start_blk = local_start_index // blk_sz

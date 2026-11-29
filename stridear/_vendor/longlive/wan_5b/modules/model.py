@@ -36,7 +36,7 @@ def rope_params(max_seq_len, dim, theta=10000):
     return freqs
 
 
-from utils.position_embedding_utils import (
+from stridear._vendor.longlive.utils.position_embedding_utils import (
     compute_temporal_freqs as _compute_temporal_freqs,
     select_temporal_offset_for_sample,
 )

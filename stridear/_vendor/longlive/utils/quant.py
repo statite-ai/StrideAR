@@ -30,7 +30,7 @@ from fouroversix import (
 )
 from fouroversix.quantize.quantized_tensor import from_blocked
 
-from utils.nvfp4_kernel import fp4_dequantize
+from stridear._vendor.longlive.utils.nvfp4_kernel import fp4_dequantize
 
 _FUSED_KV_DEQUANT_DISABLED = False
 _FUSED_KV_DEQUANT_WARNED = False
@@ -700,7 +700,7 @@ def _dequantize_kv_cache_fused_cuda(kv_list, max_blocks, num_heads, block_token_
         return None
 
     try:
-        from utils.kernel.kv_dequant import dequantize_kv_cache_fp4
+        from stridear._vendor.longlive.utils.kernel.kv_dequant import dequantize_kv_cache_fp4
 
         blocks = kv_list[:max_blocks]
         values = [qt.values for qt in blocks]

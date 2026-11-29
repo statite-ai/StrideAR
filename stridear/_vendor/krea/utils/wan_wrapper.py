@@ -5,14 +5,14 @@ import torch
 from torch import nn
 
 import time
-from utils.scheduler import SchedulerInterface, FlowMatchScheduler
-from wan.modules.tokenizers import HuggingfaceTokenizer
-from wan.modules.model import WanModel, RegisterTokens, GanAttentionBlock
-from wan.modules.vae import _video_vae
-from wan.modules.t5 import umt5_xxl
-from wan.modules.causal_model import CausalWanModel
+from stridear._vendor.krea.utils.scheduler import SchedulerInterface, FlowMatchScheduler
+from stridear._vendor.krea.wan.modules.tokenizers import HuggingfaceTokenizer
+from stridear._vendor.krea.wan.modules.model import WanModel, RegisterTokens, GanAttentionBlock
+from stridear._vendor.krea.wan.modules.vae import _video_vae
+from stridear._vendor.krea.wan.modules.t5 import umt5_xxl
+from stridear._vendor.krea.wan.modules.causal_model import CausalWanModel
 import os
-from settings import MODEL_FOLDER
+from stridear._vendor.krea.settings import MODEL_FOLDER
 
 
 from safetensors.torch import load_file as safe_load_file

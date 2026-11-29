@@ -1,7 +1,7 @@
 import functools
-from wan.modules.attention import attention
+from stridear._vendor.krea.wan.modules.attention import attention
 import math
-from wan.modules.model import (
+from stridear._vendor.krea.wan.modules.model import (
     WanRMSNorm,
     rope_apply,
     WanLayerNorm,

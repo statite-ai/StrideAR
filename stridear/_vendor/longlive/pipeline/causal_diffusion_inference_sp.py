@@ -8,11 +8,11 @@ import types
 import torch
 import torch.distributed as dist
 
-from pipeline.causal_diffusion_inference import CausalDiffusionInferencePipeline
-from utils.config import wan_default_config
-from utils.scheduler import FlowMatchScheduler, SchedulerInterface
+from stridear._vendor.longlive.pipeline.causal_diffusion_inference import CausalDiffusionInferencePipeline
+from stridear._vendor.longlive.utils.config import wan_default_config
+from stridear._vendor.longlive.utils.scheduler import FlowMatchScheduler, SchedulerInterface
 
-from wan_5b.distributed.sp_ulysses_inference import (
+from stridear._vendor.longlive.wan_5b.distributed.sp_ulysses_inference import (
     get_sp_world_size,
     init_sequence_parallel,
     is_sp_enabled,
@@ -44,7 +44,7 @@ class SPWanDiffusionWrapper5B(torch.nn.Module):
         if model_name != "Wan2.2-TI2V-5B":
             raise ValueError(f"SP inference only supports Wan2.2-TI2V-5B, got {model_name}")
 
-        from wan_5b.modules.causal_model_sp_ulysses import UlyssesSPCausalWanModel
+        from stridear._vendor.longlive.wan_5b.modules.causal_model_sp_ulysses import UlyssesSPCausalWanModel
 
         sp_print("Using Ulysses SP model for Wan2.2-TI2V-5B")
         self.model = UlyssesSPCausalWanModel(
@@ -97,7 +97,7 @@ class SPWanDiffusionWrapper5B(torch.nn.Module):
         options: dict | None = None,
         suppress_errors: bool = True,
     ) -> bool:
-        from utils.torch_compile_utils import configure_module_call_torch_compile
+        from stridear._vendor.longlive.utils.torch_compile_utils import configure_module_call_torch_compile
 
         self._compiled_model_call = configure_module_call_torch_compile(
             self.model,

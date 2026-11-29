@@ -7,6 +7,7 @@ VAE decode); only its per-chunk sampler is replaced:
   drafted chunk -> Distilled's stage-2 sampler (pyramid [2, 2, 2], guidance 1.0, amplified first chunk)
 Both samplers start from the noise the native loop drew for that chunk.
 """
+import importlib
 import os
 import sys
 import time
@@ -14,9 +15,14 @@ import time
 import numpy as np
 import torch
 
-_VENDOR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "_vendor", "helios")
-if _VENDOR not in sys.path:
-    sys.path.insert(0, _VENDOR)
+
+
+def _helios(name):
+    """Helios's module `name` (e.g. "modules.helios_kernels"): from a `helios` package the host process has already
+    imported, otherwise the vendored copy."""
+    root = "helios" if "helios" in sys.modules else "stridear._vendor.helios.helios"
+    return importlib.import_module(f"{root}.{name}")
+
 
 NEGATIVE_PROMPT = (
     "Bright tones, overexposed, static, blurred details, subtitles, style, works, paintings, images, static, overall gray, "
@@ -29,8 +35,10 @@ DRAFT = dict(pyramid_num_stages=3, pyramid_num_inference_steps_list=[2, 2, 2])
 
 
 def _transformer(path):
-    from helios.diffusers_version.transformer_helios_diffusers import HeliosTransformer3DModel
-    from helios.modules.helios_kernels import replace_all_norms_with_flash_norms, replace_rmsnorm_with_fp32
+    HeliosTransformer3DModel = _helios("diffusers_version.transformer_helios_diffusers").HeliosTransformer3DModel
+    kernels = _helios("modules.helios_kernels")
+    replace_all_norms_with_flash_norms = kernels.replace_all_norms_with_flash_norms
+    replace_rmsnorm_with_fp32 = kernels.replace_rmsnorm_with_fp32
     tr = HeliosTransformer3DModel.from_pretrained(path, subfolder="transformer", torch_dtype=torch.bfloat16)
     tr = replace_rmsnorm_with_fp32(tr)
     tr = replace_all_norms_with_flash_norms(tr)
@@ -54,9 +62,9 @@ class HeliosStrideAR:
 
     def __init__(self, weights, prompts):
         from diffusers.models import AutoencoderKLWan
-        from helios.diffusers_version.pipeline_helios_diffusers import HeliosPipeline
-        from helios.diffusers_version.scheduling_helios_diffusers import HeliosScheduler
-        from helios.modules.helios_kernels import replace_rope_with_flash_rope
+        HeliosPipeline = _helios("diffusers_version.pipeline_helios_diffusers").HeliosPipeline
+        HeliosScheduler = _helios("diffusers_version.scheduling_helios_diffusers").HeliosScheduler
+        replace_rope_with_flash_rope = _helios("modules.helios_kernels").replace_rope_with_flash_rope
         torch.set_grad_enabled(False)
         mb, md = os.path.join(weights, "Helios-Base"), os.path.join(weights, "Helios-Distilled")
         self.vae = AutoencoderKLWan.from_pretrained(mb, subfolder="vae", torch_dtype=torch.float32)

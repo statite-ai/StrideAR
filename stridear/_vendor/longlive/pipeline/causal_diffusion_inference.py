@@ -15,16 +15,16 @@ _LLV2_DUMP_LATENT_DIR = os.environ.get("LLV2_DUMP_LATENT_DIR", "").strip()
 _LLV2_PROFILE_SPEC = os.environ.get("LLV2_PROFILE", "").strip()
 _LLV2_PROFILE_OUTPUT_DIR = os.environ.get("LLV2_PROFILE_OUTPUT_DIR", "").strip()
 _LLV2_PROFILE_CALL_COUNTER = 0
-from wan_5b.utils.fm_solvers import FlowDPMSolverMultistepScheduler, get_sampling_sigmas, retrieve_timesteps
-from wan_5b.utils.fm_solvers_unipc import FlowUniPCMultistepScheduler
-from utils.wan_5b_wrapper import WanDiffusionWrapper, WanTextEncoder, build_vae_5b
-from utils.dataset import DEFAULT_SCENE_CUT_PREFIX
-from utils.config import section_get, wan_default_config
-from utils.i2v_conditioning import (
+from stridear._vendor.longlive.wan_5b.utils.fm_solvers import FlowDPMSolverMultistepScheduler, get_sampling_sigmas, retrieve_timesteps
+from stridear._vendor.longlive.wan_5b.utils.fm_solvers_unipc import FlowUniPCMultistepScheduler
+from stridear._vendor.longlive.utils.wan_5b_wrapper import WanDiffusionWrapper, WanTextEncoder, build_vae_5b
+from stridear._vendor.longlive.utils.dataset import DEFAULT_SCENE_CUT_PREFIX
+from stridear._vendor.longlive.utils.config import section_get, wan_default_config
+from stridear._vendor.longlive.utils.i2v_conditioning import (
     _overwrite_i2v_context,
     _zero_i2v_context_timestep,
 )
-from utils.prompt_conditioning import encode_prompt_blocks
+from stridear._vendor.longlive.utils.prompt_conditioning import encode_prompt_blocks
 
 
 class CausalDiffusionInferencePipeline(torch.nn.Module):
@@ -119,7 +119,7 @@ class CausalDiffusionInferencePipeline(torch.nn.Module):
         self.vae_device = torch.device(vae_device) if vae_device else None
 
         if self.quantize_kv:
-            from utils.quant import LongLiveQuantizationConfig
+            from stridear._vendor.longlive.utils.quant import LongLiveQuantizationConfig
 
             self.kv_quant_config = LongLiveQuantizationConfig(
                 scale_rule=self.kv_quant_scale_rule,
@@ -783,7 +783,7 @@ class CausalDiffusionInferencePipeline(torch.nn.Module):
         max_blocks = kv_cache_size // block_token_size
 
         if self.quantize_kv:
-            from utils.quant import clone_quantized_tensor, quantize_to_fp4
+            from stridear._vendor.longlive.utils.quant import clone_quantized_tensor, quantize_to_fp4
 
             print(
                 f"[KV Cache] Quantized (nvfp4): block_token_size={block_token_size}, "
