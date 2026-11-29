@@ -70,7 +70,6 @@ longlive = [
     "scipy==1.15.3",
     "opencv-python==5.0.0.93",
     "pillow==12.3.0",
-    "av==13.1.0",
     "tqdm==4.70.1",
     "imageio==2.38.0",
     "imageio-ffmpeg==0.8.1",
