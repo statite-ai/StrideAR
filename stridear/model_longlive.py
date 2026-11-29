@@ -198,6 +198,7 @@ class LongLiveStrideAR:
             pipe.generator = saved
         self._orig_sched = pipe._initialize_sample_scheduler
         self.dispatcher = _Dispatcher(self)
+        self.block_callback = None
 
     # ---- the pipeline seams -----------------------------------------------------------------------------
     def _install(self):
@@ -253,6 +254,8 @@ class LongLiveStrideAR:
         not counted into the last block."""
         torch.cuda.synchronize()
         self.block_s[b] = time.perf_counter() - self.t_start[b]
+        if self.block_callback is not None:      # after the block's time is taken, so the callback is not counted
+            self.block_callback(b)
 
     def _finish(self):
         torch.cuda.synchronize()
@@ -312,26 +315,30 @@ class LongLiveStrideAR:
 
     # ---- public ----------------------------------------------------------------------------------------------
     @contextlib.contextmanager
-    def wrap(self, anchors, num_blocks):
+    def wrap(self, anchors, num_blocks, block_callback=None):
         """Make the next `pipe.inference(...)` call a StrideAR run (for hosts that drive LongLive's pipeline
         themselves, such as LongLive's inference.py): `with engine.wrap(uniform_k(2, 24), 24): pipe.inference(...)`.
-        Afterwards `engine.block_seconds` holds the per-block times."""
+        Afterwards `engine.block_seconds` holds the per-block times. `block_callback(block_index)`, if given, is
+        called as each block finishes (a progress bar; raising from it stops the video)."""
         self._begin(anchors, num_blocks)
         self._install()
+        self.block_callback = block_callback
         try:
             yield self
         finally:
+            self.block_callback = None
             self._remove()
             self.block_seconds = self._finish()
 
-    def generate(self, prompt, anchors, num_blocks, seed, decode=True):
-        """anchors: the target's blocks (e.g. uniform_k(k, num_blocks)); an empty set drafts every block."""
+    def generate(self, prompt, anchors, num_blocks, seed, decode=True, block_callback=None):
+        """anchors: the target's blocks (e.g. uniform_k(k, num_blocks)); an empty set drafts every block.
+        block_callback(block_index): called as each block finishes; raising from it stops the video."""
         inference_utils = _longlive("utils.inference_utils")
         prepare_single_prompt_inputs, video_to_uint8 = inference_utils.prepare_single_prompt_inputs, inference_utils.video_to_uint8
         self.models.config.num_output_frames = num_blocks * self.nfpb
         gen = torch.Generator(device=self.models.device).manual_seed(seed)
         noise, prompts = prepare_single_prompt_inputs(self.models.config, prompt, self.models.device, generator=gen)
-        with self.wrap(anchors, num_blocks):
+        with self.wrap(anchors, num_blocks, block_callback):
             latents = self.pipe.inference(noise=noise, text_prompts=prompts, return_latents=True)
         times = self.block_seconds
         frames = None

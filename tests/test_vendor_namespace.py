@@ -184,3 +184,12 @@ def test_krea_second_weights_folder_reaches_vendored_code(monkeypatch):
         pytest.skip(f"Krea dependency not installed: {e.name}")
     model_krea._set_model_folder("/second")
     assert (os.environ["MODEL_FOLDER"], settings.MODEL_FOLDER, wrapper.MODEL_FOLDER) == ("/second",) * 3
+
+
+def test_longlive_block_callback_is_optional():
+    import inspect
+    pytest.importorskip("torch")
+    from stridear import model_longlive
+    for fn in (model_longlive.LongLiveStrideAR.generate, model_longlive.LongLiveStrideAR.wrap):
+        assert inspect.signature(fn).parameters["block_callback"].default is None
+    assert list(inspect.signature(model_longlive.LongLiveStrideAR.generate).parameters)[:6] == ["self", "prompt", "anchors", "num_blocks", "seed", "decode"]

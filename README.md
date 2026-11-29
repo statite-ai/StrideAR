@@ -180,6 +180,20 @@ text_encoder_device="cuda")` holds `target`, `drafter`, `text_encoder`, `vae_enc
 `text_encoder_device="cpu"` the text encoder is in RAM by the time the transformers load. A host that passes `"cpu"`
 moves each model to the GPU while it runs. The weights are the same either way, so the latents are too.
 
+LongLive:
+
+```python
+from stridear.model_longlive import Models, LongLiveStrideAR
+
+engine = LongLiveStrideAR(Models("weights"))      # kv_mode="shared"
+blocks = blocks_for_seconds("longlive", 31.9)     # 24
+latents, frames, block_seconds = engine.generate(prompt, uniform_k(2, blocks), blocks, seed=42,
+                                                 block_callback=on_block)   # on_block(block_index), optional
+```
+
+`frames` is uint8 `[N, 720, 1280, 3]` at 24 fps. `block_callback` is called as each block finishes; raising from it
+stops the video.
+
 ## Check your setup
 
 ```bash
