@@ -86,7 +86,7 @@ def _check_attention(m, name):
     its module globals afterwards. Fail here if it did not take the kernel `name`, instead of running another one."""
     want = {"fa3": (True, False), "fa4": (False, True)}.get(name, (False, False))
     got = (m._USE_FA3, m._USE_FA4)
-    installed = {"fa3": m.FLASH_ATTN_3_AVAILABLE, "fa4": m.FLASH_ATTN_4_AVAILABLE}.get(name, True)
+    installed = {"fa3": m.FLASH_ATTN_3_AVAILABLE, "fa4": m.FLASH_ATTN_4_AVAILABLE, "fa2": m.FLASH_ATTN_2_AVAILABLE}[name]
     if got != want or not installed:
         raise RuntimeError(f"{m.__name__} did not take attention kernel {name!r}: _USE_FA3, _USE_FA4 = {got}, "
                            f"its import of that kernel {'succeeded' if installed else 'failed'}")

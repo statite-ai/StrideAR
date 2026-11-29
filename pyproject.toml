@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "stridear"
-version = "0.1.0"
+version = "0.2.0"
 description = "StrideAR: distributed target blocks for fast autoregressive video generation"
 readme = "README.md"
 requires-python = ">=3.10"

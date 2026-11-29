@@ -154,6 +154,32 @@ model = HeliosStrideAR("weights-helios", prompts=["A papercraft coral reef"])
 latents, frames, chunk_seconds = model.generate("A papercraft coral reef", uniform_k(7, 36), num_chunks=36, seed=42)
 ```
 
+## Use from Python
+
+For programs that host StrideAR (the [ComfyUI node](https://github.com/statite-ai/ComfyUI-StrideAR) uses exactly this).
+These names are the supported interface and stay importable from these paths; everything else may move.
+
+```python
+import stridear                                   # stridear.__version__
+from stridear import uniform_k, blocks_for_seconds
+from stridear.model_krea import Models, StrideARSession
+
+models = Models("weights")                        # may be called again with another folder
+blocks = blocks_for_seconds("krea", 26.6)         # 36
+embeds = models.encode_prompts([prompt])[prompt]
+session = StrideARSession(models, prompt, seed=42, num_blocks=blocks, anchors=uniform_k(7, blocks),
+                          prompt_embeds=embeds, frame_callback=on_frames)   # on_frames(pixels, cuda_event) per block
+for _ in range(blocks):
+    session.generate_block()
+latents = session.all_latents
+```
+
+`Models(weights, timestep_shift=5.0, attention=None, text_encoder=True, transformer_device="cuda",
+text_encoder_device="cuda")` holds `target`, `drafter`, `text_encoder`, `vae_encoder` and `vae_decoder`. With
+`transformer_device="cpu"` the two transformers are loaded into RAM and never occupy GPU memory while loading; with
+`text_encoder_device="cpu"` the text encoder is in RAM by the time the transformers load. A host that passes `"cpu"`
+moves each model to the GPU while it runs. The weights are the same either way, so the latents are too.
+
 ## Check your setup
 
 ```bash

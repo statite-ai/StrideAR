@@ -31,6 +31,19 @@ def _krea(name):
 os.environ.setdefault("DISABLE_SAGEATTENTION", "1")   # SageAttention changes numerics
 
 
+def _set_model_folder(weights):
+    """Krea's code reads MODEL_FOLDER from the environment once, when its `settings` module is first imported, and
+    other modules copy the value from there. Loading again from another folder has to update those copies too, or the
+    text encoder, tokenizer and model configs are still read from the first folder. A host's own modules are left
+    alone, as before."""
+    os.environ["MODEL_FOLDER"] = weights
+    if _HOST:
+        return
+    for mod_name, mod in list(sys.modules.items()):
+        if mod_name.startswith(_ROOT) and "MODEL_FOLDER" in vars(mod):
+            mod.MODEL_FOLDER = weights
+
+
 def _install_attention(backend=None):
     """Route every attention call in the vendored Krea/Wan code through stridear.attention, which picks the kernel for
     this GPU (FlashAttention 3 on Hopper, 4 on Blackwell; see attention.py). Call after MODEL_FOLDER is set."""
@@ -110,7 +123,10 @@ class _skip_init:
             setattr(torch.nn.init, n, f)
 
 
-def load_wan_wrapper(checkpoint_path, timestep_shift=5.0):
+def load_wan_wrapper(checkpoint_path, timestep_shift=5.0, device=None):
+    """`device`: where the weights are left (default: the GPU). With "cpu" the model never occupies GPU memory while
+    loading; the caller moves it to the GPU before calling it."""
+    device = DEV if device is None else device
     WanDiffusionWrapper = _krea("utils.wan_wrapper").WanDiffusionWrapper
     sd = load_state_dict_auto(checkpoint_path)
     k0 = sd["model.blocks.0.self_attn.k.weight"]
@@ -122,7 +138,7 @@ def load_wan_wrapper(checkpoint_path, timestep_shift=5.0):
     w.load_state_dict(sd, assign=True)
     w.eval()
     w.requires_grad_(False)
-    w.to(DEV)
+    w.to(device)
     w = w.to(dtype=torch.bfloat16)
     for block in w.model.blocks:
         block.self_attn.fuse_projections()
@@ -147,7 +163,9 @@ def cached_prompt_embeds(prompt):
     return {"prompt_embeds": out}
 
 
-def load_text_encoder():
+def load_text_encoder(device=None):
+    """`device`: where the weights are left (default: the GPU). Krea's code builds the encoder on the GPU, so with
+    "cpu" it is loaded there first and then moved to RAM; the caller moves it back to the GPU to encode."""
     from stridear.cli import fetch_text_encoder
     fetch_text_encoder(os.environ["MODEL_FOLDER"])
     WanTextEncoder = _krea("utils.wan_wrapper").WanTextEncoder
@@ -156,6 +174,9 @@ def load_text_encoder():
     te.to(dtype=torch.bfloat16)
     te.requires_grad_(False)
     te.to(DEV)
+    if device is not None and torch.device(device) != torch.device(DEV):
+        te.to(device)
+        torch.cuda.empty_cache()
     return te
 
 
@@ -178,17 +199,26 @@ def load_vae():
 
 
 class Models:
-    """Loads the target, drafter, text encoder and VAE from one weights directory (see `stridear download`)."""
+    """Loads the target, drafter, text encoder and VAE from one weights directory (see `stridear download`).
 
-    def __init__(self, weights, timestep_shift=5.0, attention=None, text_encoder=True):
+    For hosts that manage GPU memory themselves (the ComfyUI node's low-VRAM mode):
+      transformer_device="cpu"    the target and drafter are loaded into RAM and never occupy GPU memory while loading
+      text_encoder_device="cpu"   the text encoder is in RAM, not on the GPU, by the time the transformers load
+    A model left in RAM must be on the GPU while it runs; moving it there and back is the host's job. The weights are
+    the same either way, so the outputs are too.
+    """
+
+    def __init__(self, weights, timestep_shift=5.0, attention=None, text_encoder=True, transformer_device="cuda",
+                 text_encoder_device="cuda"):
         weights = os.path.abspath(weights)
-        os.environ["MODEL_FOLDER"] = weights          # read by the vendored Krea code at import time
+        _set_model_folder(weights)                    # read by the vendored Krea code
         self.attention = _install_attention(attention)
         _install_config_only_loader()
-        self.text_encoder = load_text_encoder() if text_encoder else None   # None: the caller passes prompt embeddings
+        # text_encoder=False: the caller passes prompt embeddings
+        self.text_encoder = load_text_encoder(text_encoder_device) if text_encoder else None
         self.vae_encoder, self.vae_decoder = load_vae()
-        self.target = load_wan_wrapper(os.path.join(weights, TARGET_CKPT), timestep_shift)
-        self.drafter = load_wan_wrapper(os.path.join(weights, DRAFTER_CKPT), timestep_shift)
+        self.target = load_wan_wrapper(os.path.join(weights, TARGET_CKPT), timestep_shift, transformer_device)
+        self.drafter = load_wan_wrapper(os.path.join(weights, DRAFTER_CKPT), timestep_shift, transformer_device)
 
     def encode_prompts(self, prompts):
         """Prompt embeddings computed once (same numbers as computing them inside the session)."""

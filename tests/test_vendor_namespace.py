@@ -123,9 +123,9 @@ def test_longlive_install_attention_sets_vendored_module(monkeypatch, kernel):
                         or types.ModuleType("flash_attn_interface"))
     for var in ("LLV2_USE_FA3", "LLV2_USE_FA4"):
         monkeypatch.delenv(var, raising=False)
-    att = importlib.import_module(name) if kernel == "fa4" else None
-    if kernel == "fa4":
-        monkeypatch.setattr(att, "FLASH_ATTN_4_AVAILABLE", True)   # FlashAttention 4 only installs on Blackwell
+    flag = {"fa4": "FLASH_ATTN_4_AVAILABLE", "fa2": "FLASH_ATTN_2_AVAILABLE"}.get(kernel)
+    if flag:        # this environment may not have that kernel installed; the check under test is the selection
+        monkeypatch.setattr(importlib.import_module(name), flag, True)
     assert model_longlive._install_attention() == kernel
     att = sys.modules[name]
     assert model_longlive._install_attention.checked == name
@@ -144,3 +144,43 @@ def test_longlive_install_attention_refuses_wrong_kernel(monkeypatch):
     monkeypatch.setattr(A, "select", lambda backend=None: "fa2")   # ... and FlashAttention 2 is asked for
     with pytest.raises(RuntimeError, match="did not take"):
         model_longlive._install_attention()
+
+
+# ---- the interface for hosts (README "Use from Python")
+def test_host_names_are_exported():
+    import stridear
+    from stridear import blocks_for_seconds, frames_for_blocks, uniform_k   # noqa: F401
+    from stridear import cli
+    assert stridear.__version__ == "0.2.0"
+    assert cli.blocks_for_seconds is blocks_for_seconds and cli.frames_for_blocks is frames_for_blocks
+    assert (blocks_for_seconds("krea", 26.6), blocks_for_seconds("longlive", 31.9), blocks_for_seconds("helios", 74)) == (36, 24, 36)
+    assert (frames_for_blocks("krea", 36), frames_for_blocks("longlive", 24), frames_for_blocks("helios", 36)) == (426, 765, 1185)
+
+
+def test_krea_models_defaults_are_unchanged():
+    import inspect
+    pytest.importorskip("torch")
+    from stridear import model_krea
+    p = inspect.signature(model_krea.Models.__init__).parameters
+    assert list(p) == ["self", "weights", "timestep_shift", "attention", "text_encoder", "transformer_device", "text_encoder_device"]
+    assert (p["transformer_device"].default, p["text_encoder_device"].default, model_krea.DEV) == ("cuda", "cuda", "cuda")
+    assert inspect.signature(model_krea.load_wan_wrapper).parameters["device"].default is None
+    assert inspect.signature(model_krea.load_text_encoder).parameters["device"].default is None
+
+
+def test_krea_second_weights_folder_reaches_vendored_code(monkeypatch):
+    """Krea's settings module reads MODEL_FOLDER once and wan_wrapper copies it; a second folder must reach both."""
+    pytest.importorskip("torch")
+    from stridear import model_krea
+    if model_krea._HOST:
+        pytest.skip("a host `wan` package is imported")
+    monkeypatch.setenv("MODEL_FOLDER", "/first")
+    model_krea._set_model_folder("/first")
+    try:
+        settings = importlib.import_module("stridear._vendor.krea.settings")
+        wrapper = importlib.import_module("stridear._vendor.krea.utils.wan_wrapper")
+    except ModuleNotFoundError as e:
+        assert (e.name or "").split(".")[0] not in VENDORED_ROOTS["krea"] | {"stridear"}, e
+        pytest.skip(f"Krea dependency not installed: {e.name}")
+    model_krea._set_model_folder("/second")
+    assert (os.environ["MODEL_FOLDER"], settings.MODEL_FOLDER, wrapper.MODEL_FOLDER) == ("/second",) * 3
