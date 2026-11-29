@@ -23,10 +23,11 @@ This project was first released as SpecAR. The old `specar` command, `import spe
 ## Quick start
 
 Needs one NVIDIA data-centre GPU, a CUDA 12.8 driver and Python 3.11: Hopper (H100 80GB, H200 141GB) for all
-backbones, or Blackwell (B200) for Krea Realtime. The install and the commands are the same on either. Nothing has
+backbones, or Blackwell (B200) for Krea Realtime. LongLive-2.0 also runs on an A100 80GB, below real time (see
+[LongLive-2.0 5B results](#longlive-20-5b-results)). The install and the commands are the same on each. Nothing has
 to be compiled: StrideAR picks the attention kernel for the GPU when it starts, FlashAttention 3 on Hopper (fetched
 prebuilt from the Hugging Face kernel hub on first use) and FlashAttention 4 on Blackwell (installed with the
-package). All weights are public.
+package). On an A100, LongLive-2.0 falls back to FlashAttention 2, also installed with the package. All weights are public.
 On a shared cloud machine, log in to Hugging Face first (`hf auth login`, a free account is enough): anonymous
 downloads from shared IPs are often rate-limited.
 
@@ -53,7 +54,7 @@ stridear generate --backbone helios --prompt "A papercraft coral reef full of co
 ```
 
 **LongLive-2.0 5B** (about 52 GB download; a 32 s 1280x720 video generates in about 20 s of diffusion plus 37 s of VAE
-decoding on an H100 at k = 2, after about 2 minutes of model loading; 66 GB of GPU memory)
+decoding on an H100 at k = 2, after about 2 minutes of model loading; 66 GB of GPU memory, 74 GB on an A100)
 
 ```bash
 git clone https://github.com/statite-ai/StrideAR && cd StrideAR
@@ -66,7 +67,7 @@ stridear generate --backbone longlive --prompt "A papercraft coral reef full of 
 Each backbone pins the library versions its reference outputs were produced with, so keep one environment per
 backbone.
 
-## Choosing what to generate
+## Options
 
 ```bash
 stridear generate --prompt "A spacecraft flying above Mars" --seconds 10 --k 2 --out mars.mp4
@@ -74,60 +75,13 @@ stridear generate --example cat --out cat.mp4      # a curated prompt with its p
 stridear examples                                  # list the curated prompts
 ```
 
-- **Prompt:** `--prompt "..."` for your own text, or `--example NAME` for one of the ten curated prompts below.
-- **Length:** `--seconds` gives the video length in seconds; it is rounded to whole blocks and the command prints the
-  length it will actually generate. `--blocks` sets the exact block count instead. A Krea block is 12 frames
-  (36 blocks = 426 frames, 26.6 s at 16 fps); a Helios block is a 33-frame chunk (36 chunks = 1185 frames, 74 s).
-  **36 blocks is the tested length** (all results and reference latents); shorter videos also run. Longer
-  videos need more GPU memory and have not been tested.
-- **Target budget:** `--k` is the number of blocks the target generates (2 is the fastest setting in the paper, 7 the
-  default); the drafter generates the rest. `k` cannot exceed the number of blocks. The target generates blocks
-  `floor(j * blocks / k + 1/2)` for `j = 0..k-1`.
-- **Output:** `--out` (default `stridear.mp4`); `--seed` (default 42); `--weights` (default `weights`);
-  `--save-latents` also writes the latents next to the video.
-- **Image-to-video (Krea):** `--image photo.jpg` continues the video from that image (any size; it is resized to
-  832x480). The prompt, `--k` and the other options work as for text-to-video.
-- **LongLive-2.0:** a block is 8 latent frames = 32 video frames at 24 fps, 1280x720; `--seconds 16` and `--seconds 32`
-  (12 and 24 blocks) are the tested lengths; the default `--k` is 2. `--kv-mode` chooses how the target sees the drafted
-  blocks: `shared` (default, one KV cache for both models, the fastest), `replay` (separate caches; before each of its
-  blocks the target re-encodes every drafted block since its last one, so its cache is exactly a target-only run's) or
-  `window` (re-encodes only the last 3 blocks, the attention window).
-- **Video-to-video (Krea):** `--video clip.mp4` makes the output follow that video (resized to 832x480, read at its
-  own frame rate; its length caps the output length). `--strength` from 0 to 1 sets how far the result may move from
-  the input (default 0.8).
-- **Execution (Krea):** `--attention auto|fa3|fa4|fa2` overrides the attention kernel (default `auto`; the
-  environment variable `STRIDEAR_ATTENTION` does the same); `--steps` sets the denoising steps per block (default 5,
-  the tested setting). The command prints the kernel it is using. The same prompt and seed give a different video on
-  a different GPU family or attention kernel: the model is the same, but small numerical differences grow over the
-  rollout.
-
-### Curated prompts
-
-All come from the paper's evaluation sets and use the paper's settings (seed, k = 7, 36 blocks). `--example` fills in
-the backbone, prompt, seed and k; any flag you give yourself takes precedence.
-
-| Name | Backbone | Seed | Prompt (start) |
-|---|---|---|---|
-| `mammoths` | krea | 42 | Several giant wooly mammoths approach treading through a sno… |
-| `spaceman` | krea | 42 | A movie trailer featuring the adventures of the 30 year old… |
-| `monster` | krea | 42 | Animated scene features a close-up of a short fluffy monster… |
-| `reef` | krea | 42 | A gorgeously rendered papercraft world of a coral reef, rife… |
-| `cat` | krea | 42 | A white and orange tabby cat is seen happily darting through… |
-| `dogs` | krea | 42 | A Samoyed and a Golden Retriever dog are playfully romping t… |
-| `fish` | krea | 42 | A tropical fish swimming in ocean reefs |
-| `singer` | krea | 42 | A woman singing and standing in a concert stage with a brigh… |
-| `helios-fish` | helios | 115059 | A vibrant tropical fish swimming gracefully among colorful c… |
-| `dandelion` | helios | 115081 | A hyper-realistic macro photograph capturing the intricate d… |
+`stridear generate --help` lists every option.
 
 <p align="center"><img src="assets/demo.webp" width="832" alt="Four StrideAR videos on Krea Realtime 14B: a tabby cat in a garden, two dogs in a neon city, a tropical fish on a reef, a singer on a stage"></p>
 <p align="center"><sub>StrideAR on Krea Realtime 14B at k = 7: the first 8 s of four 26.6 s videos (<code>stridear generate --example cat</code>,
 <code>dogs</code>, <code>fish</code>, <code>singer</code>).</sub></p>
 
-`cat`, `dogs`, `fish` and `singer` are the videos on the project page. `mammoths`, `spaceman`, `monster`, `reef`,
-`helios-fish` and `dandelion` have reference latents in `stridear-benchmark`, so they reproduce bit for bit. The
-`ll-` examples are the same prompts for LongLive-2.0 at k = 2, 24 blocks (31.9 s).
-
-From Python:
+## From Python
 
 ```python
 from stridear.model_krea import Models, StrideARSession
@@ -196,7 +150,27 @@ Quality, Restricted VBench Quality-6 (the paper's metric, 0-100), same prompts a
 | StrideAR k = 7 | 81.32 (99.4%) | 81.58 (100.7%) |
 | drafter only | 79.83 (97.5%) | 79.79 (98.5%) |
 
-Per-run speeds and per-video scores are in `results/longlive2/`.
+On one A100 80GB (FlashAttention 2, same settings, prompts and seed) the speedups are the same and the speeds are
+about 2.7x lower, so nothing runs in real time. The Wan2.2 VAE decodes at about 0.33x real time there. A 32 s video
+peaks at 74 GB of GPU memory and a 16 s video at 64 GB; longer videos have not been tested on this GPU.
+
+| A100 80GB | 16 s video (12 blocks) | 32 s video (24 blocks) |
+|---|---:|---:|
+| LongLive-2.0, 4 steps (target only) | 9.2 fps | 9.0 fps |
+| StrideAR k = 2 | 14.0 fps (1.52x) | 14.2 fps (1.59x) |
+| StrideAR k = 5 | 12.1 fps (1.31x) | 13.2 fps (1.47x) |
+| StrideAR k = 7 | 11.1 fps (1.20x) | 12.5 fps (1.40x) |
+| 2-step model alone (drafter only) | 15.3 fps (1.66x) | 14.9 fps (1.66x) |
+
+| A100 80GB, Quality-6 | 16 s video | 32 s video |
+|---|---:|---:|
+| target only | 81.04 | 80.29 |
+| StrideAR k = 2 | 80.89 (99.8%) | 79.22 (98.7%) |
+| StrideAR k = 5 | 81.36 (100.4%) | 79.62 (99.2%) |
+| StrideAR k = 7 | 81.15 (100.1%) | 80.06 (99.7%) |
+| drafter only | 81.33 (100.4%) | 78.23 (97.4%) |
+
+Per-run speeds and per-video scores are in `results/longlive2/` (H100) and `results/longlive2/a100/`.
 
 ## Citation
 
