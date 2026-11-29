@@ -30,7 +30,8 @@ package). All weights are public.
 On a shared cloud machine, log in to Hugging Face first (`hf auth login`, a free account is enough): anonymous
 downloads from shared IPs are often rate-limited.
 
-**Krea Realtime 14B** (about 46 GB download; a 26.6 s video generates in under a minute on an H100, after about 45 seconds of model loading)
+**Krea Realtime 14B** (about 35 GB download; on an H100 the generate command below takes under a minute in all, model
+loading included. The 11 GB text encoder downloads the first time you use your own prompt, or now with `stridear download --backbone krea --all`)
 
 ```bash
 git clone https://github.com/statite-ai/StrideAR && cd StrideAR
