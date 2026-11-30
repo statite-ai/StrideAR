@@ -83,7 +83,7 @@ Nothing inside a file was changed when it moved here from `results/longlive2/`; 
 - **Diffusion fps** (`fps`): video frames divided by diffusion seconds (`diffusion_s`, `diffusion_seconds`), with every block timed on a synchronised GPU. VAE decoding is not in it; `vae_s` and `total_s` record it separately.
 - **Speedup**: a schedule's mean fps over target-only's at the same length.
 - **Quality-6** (`quality6`): VBench Restricted Quality-6, the paper's metric: one score per video from the six dimensions in the score files (subject consistency, background consistency, motion smoothness, dynamic degree, aesthetic quality, imaging quality). The tables show the mean over the five prompts times 100, and its ratio to target-only.
-- **VisionReward** (`vr_full`, `vr_2h`): the paper's second judge. `vr_full` scores the whole video. The repository does not record how `vr_2h` was computed.
+- **VisionReward** (`vr_full`, `vr_2h`): the paper's second judge. Each score is computed on 24 frames: the mean, over VisionReward's video questions, of the answer (+1 for yes, -1 for no) times the question's weight. `vr_full` takes the 24 frames evenly spaced over the whole video. `vr_2h` takes them evenly spaced over the second half, from the middle frame to the last one. The scoring script is not in this repository.
 - **`sha256`**: SHA-256 of the video's latents. The H100 speed files and the benchmark compute it over different bytes; see the notes below.
 
 ## Notes on the recorded metadata
