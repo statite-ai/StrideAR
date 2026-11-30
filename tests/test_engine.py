@@ -223,7 +223,7 @@ def test_backends_take_only_their_own_options():
 def test_assets_are_where_the_code_reads_them():
     import json
     from stridear import cli
-    assert cli.EXAMPLES == os.path.join(PKG, "assets", "examples.json") and len(json.load(open(cli.EXAMPLES))) >= 10
+    assert os.path.realpath(cli.EXAMPLES) == os.path.join(PKG, "assets", "examples.json") and len(json.load(open(cli.EXAMPLES))) >= 10
     assert os.path.getsize(os.path.join(PKG, "backbones", "krea", "prompt_embeds_krea.safetensors")) > 1_000_000
     assert not os.path.exists(os.path.join(PKG, "examples.json"))
     assert not os.path.exists(os.path.join(PKG, "prompt_embeds_krea.safetensors"))
