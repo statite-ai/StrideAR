@@ -8,7 +8,8 @@ hashes, interleaved sessions against solo, per-block decode against whole-video 
 The sessions run with gradients enabled in the process (the DiT's RoPE path depends on the gradient mode, and
 `Models` switches gradients off at load); the patched path runs as it always has, with them off.
 STRIDEAR_LONGLIVE_ORDER=patched-first runs one patched video before the first session; the default runs the first
-session on freshly loaded models, with LongLiveStrideAR never constructed.
+session on freshly loaded models, with LongLiveStrideAR never constructed. STRIDEAR_LONGLIVE_QUICK=1 stops after the
+comparison with the references and the patched path.
 With STRIDEAR_LONGLIVE_WEIGHTS=fake (or fake-cuda) the same run uses the stand-in models of longlive_fakes.py: a
 rehearsal of this file's bookkeeping, on the CPU (or on any GPU).
 """
@@ -50,7 +51,8 @@ def run(log=print):
     results = {}
     # name -> prompt index, schedule (k, or "target"/"drafter"), blocks, kv_mode
     V = {"a": (1, 2, long, "shared"), "b": (2, 2, long, "shared"), "c": (4, 5, long, "shared"), "d": (5, 7, short, "shared"),
-         "t": (6, "target", short, "shared"), "r": (1, 2, long, "replay"), "w": (2, 2, long, "window"), "r5": (4, 5, short, "replay")}
+         "t": (6, "target", short, "shared"), "r": (1, 2, long, "replay"), "w": (2, 2, long, "window"), "r5": (4, 5, short, "replay"),
+         "w7": (5, 2, short, "window")}
 
     def anchors(name):
         _, k, blocks, _ = V[name]
@@ -116,6 +118,9 @@ def run(log=print):
         same = solo_session(name) == solo[name]
         results[f"session {name} after the patched path"] = same
         log(f"session {name} after the patched path: {'MATCH' if same else 'MISMATCH'}")
+
+    if os.environ.get("STRIDEAR_LONGLIVE_QUICK") == "1":    # the second order: references and the patched path only
+        return results
 
     # 2. interleaving
     def fail_inside_step(s):
