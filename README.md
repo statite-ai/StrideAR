@@ -190,7 +190,7 @@ frame decoding.
 
 **LongLive-2.0 5B**, one H100 80GB, 1280x704 at 24 fps: StrideAR at k = 2 generates a 32 s video at 39.0 diffusion fps
 against 24.6 for the 4-step model alone (1.59x) at 98.2% of its VBench Quality-6. All schedules, the A100 numbers and
-the per-run files are in [docs/results/longlive](docs/results/longlive/README.md).
+a link to the per-run files are in [docs/results.md](docs/results.md).
 
 ## Citation
 
