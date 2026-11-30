@@ -7,7 +7,7 @@
     v.frames, v.fps, v.seconds, v.latent_sha256()
 
 `load` takes what decides which models are in memory and where; `generate` takes what decides the video. The decoding
-loops are the backbones' own (`model_krea`, `model_longlive`, `model_helios`): this module only calls them, so a video
+loops are the backbones' own (`stridear.backbones.<name>.session`): this module only calls them, so a video
 made here has the same latents as one made through those classes directly.
 
 One active session per engine is what is tested: finish or `close()` a session (and let `generate` return) before
@@ -25,7 +25,7 @@ from .schedule import uniform_k
 from .video import blocks_for_seconds, fps
 
 BACKBONES = ("krea", "longlive", "helios")
-_MODULES = {"krea": "stridear.model_krea", "longlive": "stridear.model_longlive", "helios": "stridear.model_helios"}
+_MODULES = {name: f"stridear.backbones.{name}.session" for name in BACKBONES}
 
 __all__ = ["BACKBONES", "Block", "Engine", "Session", "Video", "latent_sha256", "load"]
 

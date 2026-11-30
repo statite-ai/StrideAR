@@ -26,7 +26,9 @@ def test_vendor_tree_is_namespaced():
 
 
 def test_models_do_not_touch_sys_path():
-    for name in ("model_krea.py", "model_helios.py", "model_longlive.py"):
+    names = ["model_krea.py", "model_helios.py", "model_longlive.py"]
+    names += [os.path.join("backbones", b, f) for b in ("krea", "helios", "longlive") for f in ("loader.py", "session.py")]
+    for name in names:
         with open(os.path.join(REPO, "stridear", name)) as f:
             tree = ast.parse(f.read())
         for node in ast.walk(tree):
@@ -103,8 +105,9 @@ def test_krea_install_attention_refuses_to_no_op(monkeypatch):
     if model_krea._HOST:
         pytest.skip("a host `wan` package is imported")
     monkeypatch.setattr(A, "select", lambda backend=None: "fa3")
-    monkeypatch.setattr(model_krea, "_ROOT", "stridear._vendor.krea.demo_utils.")   # a root with no attention module
-    monkeypatch.setattr(model_krea, "_krea", lambda name: None)
+    from stridear.backbones.krea import loader
+    monkeypatch.setattr(loader, "_ROOT", "stridear._vendor.krea.demo_utils.")   # a root with no attention module
+    monkeypatch.setattr(loader, "_krea", lambda name: None)
     with pytest.raises(RuntimeError, match="was patched"):
         model_krea._install_attention()
 
