@@ -250,14 +250,14 @@ Per-run speeds and per-video scores are in `results/longlive2/` (H100) and `resu
 ## License
 
 StrideAR's own code (`stridear/schedule.py`, `stridear/attention.py`, `stridear/cli.py`, `stridear/benchmark.py`,
-`stridear/engine.py`, `stridear/block.py`, `stridear/video.py`, `stridear/weights.py`, `stridear/model_helios.py`,
-`stridear/model_longlive.py`) is
+`stridear/engine.py`, `stridear/block.py`, `stridear/video.py`, `stridear/weights.py`, `stridear/backbones/helios/`,
+`stridear/backbones/longlive/`, `stridear/model_helios.py`, `stridear/model_longlive.py`) is
 Apache-2.0 (`LICENSE`), as is `tools/namespace_vendor.py`. `stridear/_vendor/helios/` is copied unchanged from
 [Helios](https://github.com/PKU-YuanGroup/Helios) (Apache-2.0, `stridear/_vendor/helios/LICENSE.txt`), and
 `stridear/_vendor/longlive/` is the inference part of [LongLive](https://github.com/NVlabs/LongLive) `LongLive2.0/`
 (Apache-2.0, `stridear/_vendor/longlive/LICENSE`; the source commit is in `UPSTREAM_COMMIT`).
 
-The Krea Realtime backend (`stridear/model_krea.py`) is adapted from Krea's code, and `stridear/_vendor/krea/` is copied
+The Krea Realtime backend (`stridear/backbones/krea/`, re-exported by `stridear/model_krea.py`) is adapted from Krea's code, and `stridear/_vendor/krea/` is copied
 from it; both are CC BY-NC-SA 4.0 (`stridear/_vendor/krea/LICENSE.md`), which allows non-commercial use only.
 
 The vendored code is imported as `stridear._vendor.<backbone>.<module>`. To make that work,

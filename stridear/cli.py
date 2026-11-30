@@ -17,7 +17,7 @@ LONGLIVE_H_DEFAULT, LONGLIVE_K_DEFAULT = 24, 2
 def h_default(backbone):
     return LONGLIVE_H_DEFAULT if backbone == "longlive" else H_DEFAULT
 
-EXAMPLES = os.path.join(os.path.dirname(__file__), "examples.json")
+EXAMPLES = os.path.join(os.path.dirname(__file__), "assets", "examples.json")
 
 
 def load_example(name):
@@ -109,7 +109,7 @@ def generate(a):
         return generate_longlive(a)
     import torch
     from . import engine
-    from .model_krea import cached_prompt_embeds
+    from .backbones.krea.loader import cached_prompt_embeds
     from .schedule import max_draft_run, uniform_k
     torch.set_grad_enabled(False)
     if a.image and a.video:

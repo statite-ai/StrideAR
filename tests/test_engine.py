@@ -53,7 +53,8 @@ def test_engine_has_no_backbone_code():
         elif isinstance(node, ast.Import):
             imported.update(a.name for a in node.names)
     assert imported == {"__future__", "hashlib", "importlib", "time", "dataclasses", "block", "schedule", "video", "torch"}
-    assert open(os.path.join(PKG, "model_krea.py")).read().startswith("# SPDX-License-Identifier: CC-BY-NC-SA-4.0\n")
+    for f in ("__init__.py", "loader.py", "session.py"):
+        assert open(os.path.join(PKG, "backbones", "krea", f)).read().startswith("# SPDX-License-Identifier: CC-BY-NC-SA-4.0\n")
 
 
 def test_old_helpers_are_gone_and_moved_names_resolve():
@@ -216,3 +217,47 @@ def test_backends_take_only_their_own_options():
         "self", "prompt", "anchors", "blocks", "seed", "block_callback", "kv_mode", "decode"]
     assert issubclass(model_krea._EngineSession, engine.Session)
     assert not hasattr(model_longlive._EngineBackend, "session")
+
+
+# ---- the backbones layout ----------------------------------------------------------------------------------------
+def test_assets_are_where_the_code_reads_them():
+    import json
+    from stridear import cli
+    assert cli.EXAMPLES == os.path.join(PKG, "assets", "examples.json") and len(json.load(open(cli.EXAMPLES))) >= 10
+    assert os.path.getsize(os.path.join(PKG, "backbones", "krea", "prompt_embeds_krea.safetensors")) > 1_000_000
+    assert not os.path.exists(os.path.join(PKG, "examples.json"))
+    assert not os.path.exists(os.path.join(PKG, "prompt_embeds_krea.safetensors"))
+
+
+def test_engine_loads_backends_from_the_backbones_package():
+    assert engine._MODULES == {b: f"stridear.backbones.{b}.session" for b in ("krea", "longlive", "helios")}
+    for b in engine.BACKBONES:
+        assert sorted(f for f in os.listdir(os.path.join(PKG, "backbones", b)) if f.endswith(".py")) == ["__init__.py", "loader.py", "session.py"]
+
+
+def test_old_model_modules_re_export_everything_without_warnings():
+    import importlib
+    import warnings
+    pytest.importorskip("torch")
+    pytest.importorskip("numpy")
+    for b in ("krea", "longlive", "helios"):
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            old = importlib.reload(importlib.import_module(f"stridear.model_{b}"))
+        loader = importlib.import_module(f"stridear.backbones.{b}.loader")
+        session = importlib.import_module(f"stridear.backbones.{b}.session")
+        for m in (loader, session):
+            for name, value in vars(m).items():
+                if not name.startswith("__"):
+                    assert getattr(old, name) is getattr(session, name, value) or getattr(old, name) is value, (b, name)
+    from stridear import model_helios, model_krea, model_longlive
+    from stridear.backbones.krea.loader import Models as KreaModels, cached_prompt_embeds
+    from stridear.backbones.krea.session import StrideARSession
+    from stridear.backbones.longlive.loader import Models as LongLiveModels
+    from stridear.backbones.longlive.session import LongLiveStrideAR
+    from stridear.backbones.helios.session import HeliosStrideAR
+    assert (model_krea.Models, model_krea.StrideARSession, model_krea.SpecARSession) == (KreaModels, StrideARSession, StrideARSession)
+    assert model_krea.cached_prompt_embeds is cached_prompt_embeds and model_krea.DEV == "cuda"
+    assert (model_longlive.Models, model_longlive.LongLiveStrideAR, model_longlive.LongLiveSpecAR) == (LongLiveModels, LongLiveStrideAR, LongLiveStrideAR)
+    assert (model_helios.HeliosStrideAR, model_helios.HeliosSpecAR) == (HeliosStrideAR, HeliosStrideAR)
+    assert os.path.isdir(os.path.join(model_longlive._VENDOR, "configs"))
