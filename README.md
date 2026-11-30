@@ -21,15 +21,15 @@ from start to end. You pick `k`; lower is faster, higher stays closer to the lar
 
 ## Highlights
 
-- **Faster.** 2.67&times; on Krea Realtime 14B and 1.59&times; on LongLive-2.0, on one GPU.
+- **Faster.** 10.5&times; on Helios 14B, 2.67&times; on Krea Realtime 14B and 1.59&times; on LongLive-2.0, on one GPU.
 - **Verifiable.** One command checks that your install reproduces our reference videos bit for bit: 12 on Krea, 50 on LongLive, 2 on Helios.
 - **Several videos on one GPU.** Sessions take turns block by block, and each video is bit-identical to the one generated alone. A second viewer sees a first block in 3.6 s, not 30 s.
-- **Streams while it generates.** Frames arrive block by block, about 2 to 3 s after the request.
-- **One API for three models.** `load`, `generate` and `session` behave the same on Krea Realtime, LongLive-2.0 and Helios.
+- **Streams while it generates.** Frames arrive block by block: the first after 1.9 s on Krea Realtime and 3.2 s on LongLive-2.0.
+- **One API for three models.** `load` and `generate` cover Krea Realtime, LongLive-2.0 and Helios; `session` steps Krea Realtime and LongLive-2.0 block by block.
 
 ## Quick start
 
-You need one NVIDIA GPU with 80 GB (H100 or H200), Python 3.11 and about 35 GB of disk.
+You need one NVIDIA GPU with 80 GB (H100 or H200), Python 3.11 and about 45 GB of free disk.
 
 ```bash
 python3.11 -m venv .venv && source .venv/bin/activate
@@ -39,7 +39,7 @@ stridear generate --example dogs --k 2 --out dogs.mp4
 ```
 
 That writes `dogs.mp4`, a 26.6 s video at 832&times;480 from the prompt in the race above. On an H100 the last command
-takes under a minute, model loading included.
+takes about a minute the first time, model loading included; 36 s of that is generation.
 
 **Check your install:**
 
@@ -48,7 +48,7 @@ stridear-benchmark --backbone krea --k 2
 ```
 
 Four lines ending in `MATCH` mean your latents are bit-identical to the ones behind the paper's results
-(on an H100 or H200; other GPUs report times and hashes without a verdict).
+(checked on an H100; other GPU families report times and hashes without a verdict). It takes about four minutes.
 
 **Your own prompt:**
 
@@ -56,20 +56,24 @@ Four lines ending in `MATCH` mean your latents are bit-identical to the ones beh
 stridear generate --prompt "A spacecraft flying above Mars" --seconds 10 --k 2 --out mars.mp4
 ```
 
+The check and your own prompts need an 11 GB text encoder, downloaded once the first time either runs.
+The built-in examples (`stridear examples`) don't need it.
+
 Other models, other GPUs and every option: [docs/install.md](docs/install.md) and [docs/usage.md](docs/usage.md).
 
 ## Models
 
-| Model | Large and small model | Speedup at k = 2 | Backend license | Download |
-|---|---|---|---|---|
-| Krea Realtime 14B | Krea Realtime 14B and Self-Forcing 1.3B | 2.67&times; (87.6 s to 32.8 s) | CC BY-NC-SA 4.0, non-commercial | 35 GB |
-| LongLive-2.0 5B | 4-step and 2-step LongLive-2.0 | 1.59&times; at 98.2% of the quality score | Apache-2.0 | 52 GB |
-| Helios 14B | Helios-Base and Helios-Distilled | see the [paper](https://statite.ai/stridear/stridear.pdf) | Apache-2.0 | 138 GB |
+| Model | Large and small model | Speedup at k = 2 | Quality kept | Backend license | Download |
+|---|---|---|---|---|---|
+| Helios 14B | Helios-Base and Helios-Distilled | 10.54&times; (2911.5 s to 276.2 s) | 97.6% | Apache-2.0 | 138 GB |
+| Krea Realtime 14B | Krea Realtime 14B and Self-Forcing 1.3B | 2.67&times; (87.6 s to 32.8 s) | 99.0% | CC BY-NC-SA 4.0, non-commercial | 35 GB |
+| LongLive-2.0 5B | 4-step and 2-step LongLive-2.0 | 1.59&times; (24.6 to 39.0 fps) | 98.2% | Apache-2.0 | 52 GB |
 
-<!-- TODO (Hudeifa): fill the Helios speedup from the submitted paper, with its table number. -->
-
-Krea: end-to-end latency on one H100, Table 1 of the paper. LongLive: diffusion speed on a 32 s video on one H100;
-all schedules and the A100 numbers are in [docs/results.md](docs/results.md).
+All on one H100. "Quality kept" is the Restricted VBench Quality-6 score as a share of the large model's.
+Helios and Krea: end-to-end latency over 150 prompts, Table 1 of the [paper](https://statite.ai/stridear/stridear.pdf);
+on the paper's second metric, VisionReward, k = 2 keeps 82% on Helios and 96% on Krea, and a higher k closes the gap.
+LongLive: diffusion speed on a 32 s video over five prompts; all schedules and the A100 numbers are in
+[docs/results.md](docs/results.md).
 
 ## Python
 
