@@ -151,7 +151,7 @@ def test_host_names_are_exported():
     import stridear
     from stridear import blocks_for_seconds, frames_for_blocks, uniform_k   # noqa: F401
     from stridear import cli
-    assert stridear.__version__ == "0.2.0"
+    assert stridear.__version__ == "0.3.0"
     assert cli.blocks_for_seconds is blocks_for_seconds and cli.frames_for_blocks is frames_for_blocks
     assert (blocks_for_seconds("krea", 26.6), blocks_for_seconds("longlive", 31.9), blocks_for_seconds("helios", 74)) == (36, 24, 36)
     assert (frames_for_blocks("krea", 36), frames_for_blocks("longlive", 24), frames_for_blocks("helios", 36)) == (426, 765, 1185)
