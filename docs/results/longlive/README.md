@@ -8,7 +8,7 @@ are StrideAR under its earlier name.
 
 One H100 80GB, FlashAttention 3. Diffusion frames per second
 (VAE decoding excluded; the Wan2.2 VAE decodes at about 0.86x real time on an H100 on top of this), mean over the
-prompts; the spread across prompts is under 0.5% in every cell.
+prompts; the spread across the five prompts, (fastest - slowest) / mean, is under 0.6% in every cell (0.23% to 0.58%).
 
 | | 16 s video (12 blocks) | 32 s video (24 blocks) |
 |---|---:|---:|
