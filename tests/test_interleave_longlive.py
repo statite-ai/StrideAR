@@ -9,8 +9,8 @@ The sessions run with gradients enabled in the process (the DiT's RoPE path depe
 `Models` switches gradients off at load); the patched path runs as it always has, with them off.
 STRIDEAR_LONGLIVE_ORDER=patched-first runs one patched video before the first session; the default runs the first
 session on freshly loaded models, with LongLiveStrideAR never constructed.
-With STRIDEAR_LONGLIVE_WEIGHTS=fake the same run uses the stand-in models of longlive_fakes.py (a rehearsal of this
-file's bookkeeping; no GPU).
+With STRIDEAR_LONGLIVE_WEIGHTS=fake (or fake-cuda) the same run uses the stand-in models of longlive_fakes.py: a
+rehearsal of this file's bookkeeping, on the CPU (or on any GPU).
 """
 import os
 import sys
@@ -29,11 +29,11 @@ def run(log=print):
     from stridear import benchmark as B, engine, uniform_k
     from stridear.backbones.longlive import session as S
 
-    fake = WEIGHTS == "fake"
+    fake = WEIGHTS in ("fake", "fake-cuda")
     if fake:
         sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
         import longlive_fakes
-        e = longlive_fakes.fake_engine()
+        e = longlive_fakes.fake_engine("cuda" if WEIGHTS == "fake-cuda" else "cpu")
         if not torch.cuda.is_available():
             torch.cuda.synchronize = lambda *a, **k: None
         short, long = 8, 10
@@ -45,7 +45,7 @@ def run(log=print):
         is_reference = env["attention"] == "fa3" and env["compute_capability"].startswith("9.")
         log(f"{env['gpu']}, attention {env['attention']}, torch {env['versions']['torch']}; reference hashes apply: {is_reference}")
         short, long = 12, 24
-    models, cuda = e.models, torch.cuda.is_available() and not fake
+    models, cuda = e.models, e.models.device.type == "cuda"
     P = B.LONGLIVE_PROMPTS
     results = {}
     # name -> prompt index, schedule (k, or "target"/"drafter"), blocks, kv_mode

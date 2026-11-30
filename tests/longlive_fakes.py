@@ -84,12 +84,12 @@ class FakeWrapper(nn.Module):
 
 
 class FakeTextEncoder:
-    calls = 0
+    def __init__(self, device="cpu"):
+        self.device = device
 
     def __call__(self, text_prompts):
-        FakeTextEncoder.calls += 1
         rows = [torch.full((512, 8), (sum(map(ord, p)) % 97) / 97.0) for p in text_prompts]
-        return {"prompt_embeds": torch.stack(rows).to(torch.bfloat16)}
+        return {"prompt_embeds": torch.stack(rows).to(self.device, torch.bfloat16)}
 
 
 def _tiny_vae():
@@ -107,7 +107,7 @@ def _tiny_vae():
     return vae
 
 
-def fake_models(vae=True):
+def fake_models(vae=True, device="cpu"):
     """A `Models` look-alike: the real pipeline around fake generators. LongLiveStrideAR is not constructed."""
     import importlib
     import os
@@ -122,17 +122,17 @@ def fake_models(vae=True):
     config.data.image_or_video_shape = [1, 16, *LATENT]
     config.image_or_video_shape = [1, 16, *LATENT]
     config = normalize_config(config)
-    device = torch.device("cpu")
-    pipe = pipeline_mod.CausalDiffusionInferencePipeline(config, device=device, generator=FakeWrapper(1),
-                                                        text_encoder=FakeTextEncoder(), vae=_tiny_vae() if vae else nn.Module())
-    return types.SimpleNamespace(pipe=pipe, target=pipe.generator, drafter=FakeWrapper(2), config=config, device=device,
+    device = torch.device(device)
+    pipe = pipeline_mod.CausalDiffusionInferencePipeline(config, device=device, generator=FakeWrapper(1).to(device),
+                                                        text_encoder=FakeTextEncoder(device), vae=(_tiny_vae() if vae else nn.Module()).to(device))
+    return types.SimpleNamespace(pipe=pipe, target=pipe.generator, drafter=FakeWrapper(2).to(device), config=config, device=device,
                                  attention="fake", weights="fake")
 
 
-def fake_engine():
+def fake_engine(device="cpu"):
     """A stridear.engine.Engine on the fake models, through the real LongLive backend."""
     from stridear import engine
     from stridear.backbones.longlive.session import _EngineBackend
     backend = object.__new__(_EngineBackend)
-    backend.models, backend.attention, backend._patched = fake_models(), "fake", None
+    backend.models, backend.attention, backend._patched = fake_models(device=device), "fake", None
     return engine.Engine("longlive", backend)
