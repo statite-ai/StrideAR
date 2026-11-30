@@ -261,3 +261,24 @@ def test_old_model_modules_re_export_everything_without_warnings():
     assert (model_longlive.Models, model_longlive.LongLiveStrideAR, model_longlive.LongLiveSpecAR) == (LongLiveModels, LongLiveStrideAR, LongLiveStrideAR)
     assert (model_helios.HeliosStrideAR, model_helios.HeliosSpecAR) == (HeliosStrideAR, HeliosStrideAR)
     assert os.path.isdir(os.path.join(model_longlive._VENDOR, "configs"))
+
+
+# ---- sessions on shared models ------------------------------------------------------------------------------------
+def test_krea_session_close_frees_its_state_and_stops_it():
+    torch = pytest.importorskip("torch")
+    from collections import deque
+    from stridear.backbones.krea.session import StrideARSession
+    s = object.__new__(StrideARSession)
+    s.closed, s.frame_context_cache, s.all_latents = False, deque([1, 2]), "latents"
+    s.target_kv = s.drafter_kv = [{"k": torch.zeros(1)}]
+    StrideARSession.close(s)
+    StrideARSession.close(s)                                    # twice is fine
+    assert s.closed and s.target_kv is None and s.drafter_kv is None and s.noise is None and s.decode_vae_cache is None
+    assert len(s.frame_context_cache) == 0 and s.all_latents == "latents"          # the committed latents stay
+    with pytest.raises(RuntimeError, match="closed"):
+        s.generate_block()
+
+
+def test_krea_backend_does_not_switch_gradients_off_for_the_process():
+    src = open(os.path.join(PKG, "backbones", "krea", "session.py")).read()
+    assert "set_grad_enabled" not in src and src.count("with torch.no_grad():") >= 4

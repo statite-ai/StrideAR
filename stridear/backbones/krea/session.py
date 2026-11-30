@@ -11,6 +11,7 @@ Per block b of H blocks (3 latent frames each, 5 denoising steps by default):
 """
 import os
 import time
+import weakref
 from collections import deque
 
 import torch
@@ -55,6 +56,7 @@ class StrideARSession:
         get_denoising_schedule = _krea("v2v").get_denoising_schedule
         self.models = models
         self.prompt = prompt
+        self.closed = False
         self.num_blocks = num_blocks
         if input_video is None:
             strength = 1.0            # as Krea: strength below 1 only means something with an input video
@@ -170,10 +172,12 @@ class StrideARSession:
         _zero_kv(self.target_kv)
         self._condition("T", self.target_ca, self.prev_prompt_embeds)
         m.model.block_mask = self._ctx_block_mask
-        m(noisy_image_or_video=self._ctx_clean, conditional_dict=self._ctx_cond, timestep=self._ctx_timestep,
-          kv_cache=self.target_kv, crossattn_cache=self.target_ca,
-          current_start=self._ctx_start * FRAME_SEQ_LENGTH)
-        m.model.block_mask = None
+        try:
+            m(noisy_image_or_video=self._ctx_clean, conditional_dict=self._ctx_cond, timestep=self._ctx_timestep,
+              kv_cache=self.target_kv, crossattn_cache=self.target_ca,
+              current_start=self._ctx_start * FRAME_SEQ_LENGTH)
+        finally:
+            m.model.block_mask = None       # the models are shared by every session: never leave a mask on them
         self.counts[self.block_idx]["T_ctx"] += 1
 
     def _recompute_context(self):
@@ -202,9 +206,11 @@ class StrideARSession:
         d = self.models.drafter
         self._condition("D", self.drafter_ca, self.prev_prompt_embeds)
         d.model.block_mask = mask
-        d(noisy_image_or_video=clean, conditional_dict=cond, timestep=ctx_t, kv_cache=self.drafter_kv,
-          crossattn_cache=self.drafter_ca, current_start=start * FRAME_SEQ_LENGTH)
-        d.model.block_mask = None
+        try:
+            d(noisy_image_or_video=clean, conditional_dict=cond, timestep=ctx_t, kv_cache=self.drafter_kv,
+              crossattn_cache=self.drafter_ca, current_start=start * FRAME_SEQ_LENGTH)
+        finally:
+            d.model.block_mask = None
         self.counts[self.block_idx]["D_ctx"] += 1
         return start
 
@@ -227,8 +233,24 @@ class StrideARSession:
                 ).unflatten(0, pred.shape[:2])
         return pred
 
+    def close(self):
+        """Free this session's KV caches and its other per-video GPU memory. The committed latents (`all_latents`)
+        stay. A closed session generates no more blocks; other sessions on the same models are not affected."""
+        if self.closed:
+            return
+        self.closed = True
+        for name in ("target_kv", "target_ca", "drafter_kv", "drafter_ca", "noise", "last_pred", "start_latents",
+                     "conditional_dict", "current_prompt_embeds", "prev_prompt_embeds", "encode_vae_cache",
+                     "decode_vae_cache", "_ctx_clean", "_ctx_timestep", "_ctx_block_mask", "_ctx_cond"):
+            setattr(self, name, None)
+        self._ca_prompt = {"T": None, "D": None}
+        self.frame_context_cache.clear()
+        torch.cuda.empty_cache()
+
     @torch.inference_mode()
     def generate_block(self):
+        if self.closed:
+            raise RuntimeError("this session is closed")
         idx = self.block_idx
         if idx >= self.num_blocks:
             return None
@@ -290,9 +312,11 @@ class _EngineSession(_engine.Session):
         self._backend, self._prompt, self._seed = backend, prompt, seed
         self._done, self._pixels, self._step_seconds, self._wall_seconds, self._closed = [], None, 0.0, None, False
 
+        me = weakref.ref(self)              # not `self`: the session it is given to must not keep this object alive
+
         def on_frames(pixels, event):       # as the command line has always collected them, inside the block's time
             event.synchronize()
-            self._pixels = pixels.cpu().add_(1.0).mul_(0.5).clamp_(0.0, 1.0)
+            me()._pixels = pixels.cpu().add_(1.0).mul_(0.5).clamp_(0.0, 1.0)
 
         self._s = StrideARSession(backend.models, prompt, seed, blocks, anchors, frame_callback=on_frames, **kw)
 
@@ -337,24 +361,19 @@ class _EngineSession(_engine.Session):
         if self._closed:
             return
         self._closed = True
-        s = self._s
-        for name in ("target_kv", "target_ca", "drafter_kv", "drafter_ca", "noise", "last_pred", "start_latents",
-                     "conditional_dict", "current_prompt_embeds", "prev_prompt_embeds", "encode_vae_cache",
-                     "decode_vae_cache"):
-            setattr(s, name, None)
-        s._ca_prompt = {"T": None, "D": None}
-        s.frame_context_cache.clear()
+        self._s.close()
         self._pixels = None
-        torch.cuda.empty_cache()
 
 
 class _EngineBackend:
     def __init__(self, weights, attention=None, text_encoder=None, transformer_device="cuda", text_encoder_device="cuda",
                  timestep_shift=5.0):
-        torch.set_grad_enabled(False)       # as the command line and the other two backbones
+        # Gradients are off inside the engine's own work (loading, prompt encoding, session set-up; a block runs in
+        # inference mode) and the process-wide setting is left as the caller has it.
         self._weights, self._text_encoder, self._text_encoder_device = os.path.abspath(weights), text_encoder, text_encoder_device
-        self.models = Models(weights, timestep_shift=timestep_shift, attention=attention, text_encoder=text_encoder is True,
-                             transformer_device=transformer_device, text_encoder_device=text_encoder_device)
+        with torch.no_grad():
+            self.models = Models(weights, timestep_shift=timestep_shift, attention=attention, text_encoder=text_encoder is True,
+                                 transformer_device=transformer_device, text_encoder_device=text_encoder_device)
         self.attention = self.models.attention
 
     def _need_text_encoder(self):
@@ -363,11 +382,13 @@ class _EngineBackend:
                 raise RuntimeError("this engine was loaded with text_encoder=False: pass prompt_embeds, or load it "
                                    "without text_encoder=False")
             _set_model_folder(self._weights)
-            self.models.text_encoder = load_text_encoder(self._text_encoder_device)
+            with torch.no_grad():
+                self.models.text_encoder = load_text_encoder(self._text_encoder_device)
 
     def encode_prompts(self, prompts):
         self._need_text_encoder()
-        return self.models.encode_prompts(prompts)
+        with torch.no_grad():
+            return self.models.encode_prompts(prompts)
 
     def session(self, prompt, anchors, blocks, seed, k=None, prompt_embeds=None, steps=5, start_image=None,
                 input_video=None, strength=0.8):
@@ -378,5 +399,6 @@ class _EngineBackend:
         if input_video is not None and k is not None:
             # the block count is known only after the input video is read, so the schedule is built from it then
             anchors = lambda h: uniform_k(min(k, h), h)       # noqa: E731
-        return _EngineSession(self, prompt, seed, blocks, anchors, prompt_embeds=prompt_embeds, num_denoising_steps=steps,
-                              start_image=start_image, input_video=input_video, strength=strength)
+        with torch.no_grad():
+            return _EngineSession(self, prompt, seed, blocks, anchors, prompt_embeds=prompt_embeds, num_denoising_steps=steps,
+                                  start_image=start_image, input_video=input_video, strength=strength)
