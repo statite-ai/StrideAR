@@ -36,7 +36,7 @@ def run(log=print):
         e = longlive_fakes.fake_engine()
         if not torch.cuda.is_available():
             torch.cuda.synchronize = lambda *a, **k: None
-        short, long = 6, 10
+        short, long = 8, 10
         is_reference = False
     else:
         from stridear import attention
