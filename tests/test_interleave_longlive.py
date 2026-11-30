@@ -114,6 +114,14 @@ def run(log=print):
         same = patched(name) == solo[name]
         results[f"session {name} vs patched path"] = same
         log(f"patched path {name} ({V[name][3]}): {'MATCH' if same else 'MISMATCH'} with the session")
+    # The patched path keeps its caches on the pipeline between videos (two KV caches, and a third for the drafter
+    # after a replay or window video: about 29 GiB). Free them, or a replay session does not fit next to them on 80 GB.
+    held_by_patched = mem()
+    models.pipe.clear_cache()
+    e._backend._patched.drafter_kv = None
+    if cuda:
+        torch.cuda.empty_cache()
+    log(f"GPU memory the patched path was holding in caches after its videos: {held_by_patched - mem():.2f} GiB (freed before going on)")
     for name in ("a", "r"):                                 # and a session again, after the patched path has run
         same = solo_session(name) == solo[name]
         results[f"session {name} after the patched path"] = same
@@ -182,7 +190,8 @@ def run(log=print):
     interleave("two sessions, different k and lengths", ["a", "d"])
     interleave("uneven turns (two steps of c for each step of b)", ["c", "b"], turns={"c": 2})
     interleave("three sessions at once", ["a", "b", "c"])
-    interleave("shared, replay and window sessions together", ["a", "r", "w"])
+    interleave("a shared and a replay session together", ["a", "r"])
+    interleave("a shared and a window session together", ["b", "w"])
     _, gone, _ = interleave("one session closed mid-video (a closed before block 5), b runs to the end", ["b", "a"], close_at={"a": 5})
     interleave("an exception inside a's step at block 3 (a drafted block), b runs to the end", ["b", "a"], fail_at={"a": 3})
     with open_("a") as s:
@@ -286,22 +295,26 @@ def run(log=print):
         torch.cuda.empty_cache()
     s = None
     base, held, opened = mem(), [], []
-    for n in ("a", "b", "c", "r"):
+    for n in ("a", "b", "c"):
         opened.append(open_(n))
         held.append(mem() - base)
-    with_decode = open_("d", decode="block")
-    with_decode.step()
-    decode_cache = mem() - base - held[-1]
-    with_decode.close()
+    opened.pop().close()
+    opened.append(open_("r"))
+    replay = mem() - base - held[1]
     for s in opened:
         s.close()
     left = mem() - base
-    del opened, s, with_decode
+    del opened, s
     if cuda:
         torch.cuda.empty_cache()
-    log(f"GPU memory: models {base:.2f} GiB; shared sessions open: 1 +{held[0]:.2f}, 2 +{held[1]:.2f}, 3 +{held[2]:.2f} GiB; adding a replay session +{held[3] - held[2]:.2f} GiB; "
-        f"one more session after one decoded block +{decode_cache:.2f} GiB (KV caches and the VAE's decode cache); after closing all +{left:.3f} GiB; after dropping them +{mem() - base:.3f} GiB")
-    results["close() frees the sessions' caches"] = (not cuda) or (left < 1.0 and abs(mem() - base) < 0.05)
+    gone = mem() - base
+    with open_("d", decode="block") as s:
+        before = mem()
+        s.step()
+        decode_cache = mem() - before
+    log(f"GPU memory: models {base:.2f} GiB; shared sessions open: 1 +{held[0]:.2f}, 2 +{held[1]:.2f}, 3 +{held[2]:.2f} GiB; a replay session +{replay:.2f} GiB; "
+        f"after closing all +{left:.3f} GiB (their latents); after dropping them +{gone:.3f} GiB; a session's VAE decode cache and first block's latents +{decode_cache:.2f} GiB")
+    results["close() frees the sessions' caches"] = (not cuda) or (left < 1.0 and abs(gone) < 0.05)
     results["gradients are still enabled for the caller"] = torch.is_grad_enabled()
     return results
 
