@@ -84,9 +84,9 @@ Nothing inside a file was changed when it moved here from `results/longlive2/`; 
 - **Speedup**: a schedule's mean fps over target-only's at the same length.
 - **Quality-6** (`quality6`): VBench Restricted Quality-6, the paper's metric: one score per video from the six dimensions in the score files (subject consistency, background consistency, motion smoothness, dynamic degree, aesthetic quality, imaging quality). The tables show the mean over the five prompts times 100, and its ratio to target-only.
 - **VisionReward** (`vr_full`, `vr_2h`): the paper's second judge. `vr_full` scores the whole video. The repository does not record how `vr_2h` was computed.
-- **`sha256`**: SHA-256 of the video's latents.
+- **`sha256`**: SHA-256 of the video's latents. The H100 speed files and the benchmark compute it over different bytes; see the notes below.
 
 ## Notes on the recorded metadata
 
 - `h100/speed.json` says `"resolution": "1280x720"`. The runs were 1280x704: LongLive's inference configuration sets 1280x704, the latents of those runs were 44 x 80 (16 pixels per latent), and a video from them is 1280x704. The label was a fixed string in the script that wrote the file.
-- The latent hashes in `h100/speed.json` are not the reference hashes in `stridear-benchmark` (none of the 50 is equal). They come from the earlier script of 2026-11-07, not from the benchmark command.
+- The latent hashes in `h100/speed.json` and `h100/speed_runs.json` are not the reference hashes in `stridear-benchmark` (none of the 50 is equal), although the latents are the same. The script of 2026-11-07 hashed the latents after casting them to float32; `stridear-benchmark` hashes the tensor's own BF16 bytes. Six of those videos regenerated on an H100 on 2026-11-30 gave the file's hash when hashed the first way and the benchmark's reference when hashed the second way, six of six.
