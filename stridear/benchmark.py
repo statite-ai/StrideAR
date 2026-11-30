@@ -3,7 +3,9 @@
 
 Krea Realtime: SHA-256 of the committed latents (bf16, [1, 108, 16, 60, 104]) for four prompts at seed 42, H=36.
 Helios: SHA-256 of the latents for two HeliosBench prompts at seed 115000 + prompt index, H=36.
-Both were produced on one H100 80GB with FlashAttention 3 and equal the outputs behind the paper's results.
+LongLive-2.0: SHA-256 of the latents for five prompts at seed 42, 12 and 24 blocks, shared KV cache.
+All were produced on one H100 80GB with FlashAttention 3; the Krea and Helios ones equal the outputs behind the paper's
+results.
 The bitwise check applies to that configuration only (Hopper, FlashAttention 3, 5 steps). Other GPUs and attention
 backends compute the same model with different kernels: their latents differ in the last bits, so the benchmark
 reports their hashes and times without a pass/fail verdict.
@@ -122,7 +124,58 @@ LONGLIVE_PROMPTS[6] = ("A white and orange tabby cat is seen happily darting thr
                        "a grainy texture. The scattered daylight between the leaves and plants above creates a warm contrast, "
                        "accentuating the cat's orange fur. The shot is clear and sharp, with a shallow depth of field.")
 LONGLIVE_BLOCKS = (12, 24)
-LONGLIVE_REFERENCE = {}   # (blocks, k, prompt index) -> sha256 of the latents; k = -1 target-only, 0 drafter-only
+LONGLIVE_REFERENCE = {  # (blocks, k, prompt index) -> sha256 of the latents; k = -1 target-only, 0 drafter-only
+    (12, -1, 1): "58afc6e78f8f23167453eb936f3cf794f9295edfac0cd5da41aacd4c444f2790",
+    (12, -1, 2): "c2ecbf99c61c4e8034421528b99aad008f690ce3ad515c951f72763bc6a098e7",
+    (12, -1, 4): "648a739abbbd337acd8eb270be46c12907fd9ccc8aefd6eab3c03af276d5b113",
+    (12, -1, 5): "7834cfec31085700c3d87c7b04d670f08d4c140c1fc998121a4932d3475e28f5",
+    (12, -1, 6): "ddad5ab68117d6f1fede16929b133f292a46d1b41fee459a2391062564093189",
+    (12, 2, 1): "416d5ea5e50fe142a26ebaeed02a5ded1673864f431ffa2dd65872963b01bcf6",
+    (12, 2, 2): "d62a41fa74a3320af9fcb0d1c9ee27d40d8076344abc2374e4ed1d794b11216d",
+    (12, 2, 4): "b39b776d3f355de29075d997d4686c56e3f5d919740309b407cdf1257633cbfb",
+    (12, 2, 5): "80dde81d4a14c67108219a46a63193e098479c1255c86c05a82cc7d89974506b",
+    (12, 2, 6): "72f549ab0edc559f7849b7b8bbfc81a213b4dbb052fbee31d9680e210db1010b",
+    (12, 5, 1): "b4e306ae4472ac5051facf92a58c4d7fdc8b9c95b9842e4086ae3360bcd208db",
+    (12, 5, 2): "6c8dc4289f422ae2b33e0b00e961e7b7f5516f53e066027b628fa4cac3d50ee3",
+    (12, 5, 4): "3da3730a2a71f480fe4fca19cfd3818dbd2b2b7d3f376f286b62a68793f2ea55",
+    (12, 5, 5): "770b4a450b940ca75112afa0856905e438bd943eda10b6bd2ebc14677da8b203",
+    (12, 5, 6): "e1131e5c280d3977de5d0f83d5d983e9ef252f9ddaf3ba889c1f5606a7de07b2",
+    (12, 7, 1): "2bcdc307edb559fd1c6ccd85b4dca0af272b4f8fb3090757de384a828796f190",
+    (12, 7, 2): "fd492fb6b2708867c221013e5f295a7b2459e25ab2ed0eed21a4752cd9ce68bc",
+    (12, 7, 4): "e4ef4c303830c7c8dd4ea8c71954d32efeaeb47a35967a19713ba6503e762011",
+    (12, 7, 5): "066b94a389e933514abe23cf98a61ed2c4181e85c867eb0cdd6ea053edd07b67",
+    (12, 7, 6): "c36bf0ce4d69808e0b7bde844e2a1e8cc68df63414088ae9b16b6bc5ebc3a7e5",
+    (12, 0, 1): "2e4be1c894b6051e1d8e9d5234bf071477d1727c87f12392ba400e5f9c3f4085",
+    (12, 0, 2): "502d40a8db1a7880574d2ee4dfb0a3a56906ff4c8e6393965146d5b275eaeaaa",
+    (12, 0, 4): "a4572d297701a464067805081f09f4f42ae037a844dbd0bb2c9a88369c2ed07e",
+    (12, 0, 5): "95c271853f5a5bf68db197de6c1da7c3c68aaf77d0fc53811d3ec2b7397e7a27",
+    (12, 0, 6): "af16481331008c762ca332f6a07cc9e95fead6532fa9e808c24b6ba4c60ba7f3",
+    (24, -1, 1): "3b651dbbfa65adee6dd0cc25c06365238261948c5dba4c55210306018b4a3792",
+    (24, -1, 2): "6d7ecaa151b7fd6957bee0619f86631f492155afb62572a009093e39d5ae8cb9",
+    (24, -1, 4): "7ba43ae063d8f7b968f7fa676c631c0f3b3af8bd68c2130051eca87f31118bb5",
+    (24, -1, 5): "3653b7f694444f1dd79c5f037354ff1b8e02b0b0b94aefc83b1ecbf194add95d",
+    (24, -1, 6): "ef5cbd0e58f7fe6a30c39b91d5563d73daf1326bbae9655f53f3fe4c7a0aab35",
+    (24, 2, 1): "ce9a61a46e9763e35e726d13f6c9a68d79b38c7f1d0b126a45a841ad2bb37ea0",
+    (24, 2, 2): "0d3b434b9f34a0708980ec03d28f8114f7b06b59662851e8fae07f391364f3fd",
+    (24, 2, 4): "1de174c057513ab07151ee076b2ae78213ad0be1a047b9bf26284ec9d8737bb6",
+    (24, 2, 5): "9b58d23663610525230efddf501a6bd118a8c4658ea8ee326a91fc0253d08ec0",
+    (24, 2, 6): "42a374c1ad69c2004383807a7404a2fd4b68b58b74f7fc0f3ba8b734fa915c08",
+    (24, 5, 1): "35bedb637fbd4c80371771d41664cd4f8fed7acff193ff1818a5a3f15224557e",
+    (24, 5, 2): "8eca6831789f8f2c6ee8c091b8b078ba68a8ea51992bcacc7dd666af064ed770",
+    (24, 5, 4): "1c76dbbc5780c86e75bbbbdcb2ce292a61801bfd915742899866646a121eb339",
+    (24, 5, 5): "0f98ebbcad4cd7152686d4e5348e33877711a455a51c380eda11ae6ee3853fa1",
+    (24, 5, 6): "4f229ef7f6ccc80a8758ccbf8babcecb07928a6ce3c083be63fb5204e93aac1f",
+    (24, 7, 1): "45adcc8b45f3c2289392cfcfecf94c17631dd6a78dc52853e41df25ec00a8813",
+    (24, 7, 2): "a58ddb596b562dbd94e58a6639ab69ccf80e115a439a2a9b79fed48816d4e9e8",
+    (24, 7, 4): "df87ee8852ee2a8aab0f42ca26374a1456acd2c9fa2f06cb0c05fce6b69a570d",
+    (24, 7, 5): "e2c67ca471211d75cd5578a0953fa68719b0e730e116706360dd89b0e1ceb1b1",
+    (24, 7, 6): "b44b96dc677dd894370ccb17762d6b156f4524c2724659d6b92fd1ced3bfea33",
+    (24, 0, 1): "27f913b2c4b4e0c7add8743b0009263803e618838d7747cecbd8eb17ec97017c",
+    (24, 0, 2): "31263b8164639565b1194596001e2e8d7188c97ac079dda96cb61d95b4989dd0",
+    (24, 0, 4): "ef48ae722fbbef2dc98421cf32a978439da5c2ac404564409a13fc38f983f37f",
+    (24, 0, 5): "718c4c18dd935317b5b612f57c052b9ab371e1cfb5073fcaa91a5a319af94b66",
+    (24, 0, 6): "8efd4b3da6134f377a8d6831f7d23e7a9620eda85a99d66a4e45f46e3d275cfe",
+}
 
 
 def longlive(a):
