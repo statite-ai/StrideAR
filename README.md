@@ -148,6 +148,29 @@ latents, frames, block_seconds = engine.generate(prompt, uniform_k(2, blocks), b
 `frames` is uint8 `[N, 720, 1280, 3]` at 24 fps. `block_callback` is called as each block finishes, with a
 `stridear.Block`: `index`, `is_target` (the target generated it) and `seconds`. Raising from it stops the video.
 
+One interface over the three backbones (`stridear.engine`):
+
+```python
+from stridear import engine
+
+e = engine.load("krea", "weights")                # or "longlive"; "helios" also needs prompts=[...]
+video = e.generate(prompt, k=7, seconds=26.6)     # seed=42; blocks=36 instead of seconds; anchors=[...] instead of k
+video.frames, video.fps, video.seconds, video.block_seconds, video.latent_sha256()
+
+with e.session(prompt, k=7, blocks=36) as session:        # Krea: one block at a time
+    while (block := session.step()) is not None:          # a stridear.Block; block.frames is uint8 [n, 480, 832, 3]
+        ...
+    video = session.video()
+```
+
+`load` takes what decides which models are in memory (`attention`; Krea: `transformer_device`, `text_encoder_device`,
+`text_encoder`), `generate` what decides the video (Krea: `prompt_embeds`, `steps`, `start_image`, `input_video`,
+`strength`; LongLive: `kv_mode`, `decode`; all three: `block_callback`). The latents are the same as through the
+classes above, which the engine calls. Krea's text encoder is loaded the first time a prompt needs it. `video.seconds`
+from `generate` is the wall clock the command line prints; from a stepped session it is the time spent inside `step()`.
+Helios and LongLive generate whole videos only for now (`session()` raises), and one active session per engine is
+what is tested.
+
 ## Check your setup
 
 ```bash
@@ -227,7 +250,8 @@ Per-run speeds and per-video scores are in `results/longlive2/` (H100) and `resu
 ## License
 
 StrideAR's own code (`stridear/schedule.py`, `stridear/attention.py`, `stridear/cli.py`, `stridear/benchmark.py`,
-`stridear/model_helios.py`, `stridear/model_longlive.py`) is
+`stridear/engine.py`, `stridear/block.py`, `stridear/video.py`, `stridear/weights.py`, `stridear/model_helios.py`,
+`stridear/model_longlive.py`) is
 Apache-2.0 (`LICENSE`), as is `tools/namespace_vendor.py`. `stridear/_vendor/helios/` is copied unchanged from
 [Helios](https://github.com/PKU-YuanGroup/Helios) (Apache-2.0, `stridear/_vendor/helios/LICENSE.txt`), and
 `stridear/_vendor/longlive/` is the inference part of [LongLive](https://github.com/NVlabs/LongLive) `LongLive2.0/`

@@ -201,9 +201,9 @@ def test_block_is_exported_and_frozen():
     from stridear import Block
     from stridear.block import Block as B
     assert Block is B and "Block" in stridear.__all__
-    assert [f.name for f in dataclasses.fields(Block)] == ["index", "is_target", "seconds"]
+    assert [f.name for f in dataclasses.fields(Block)][:3] == ["index", "is_target", "seconds"]
     b = Block(3, True, 1.5)
-    assert (b.index, b.is_target, b.seconds) == (3, True, 1.5)
+    assert (b.index, b.is_target, b.seconds, b.frames) == (3, True, 1.5, None)
     with pytest.raises(dataclasses.FrozenInstanceError):
         b.index = 4
 

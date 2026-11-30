@@ -15,6 +15,8 @@ import time
 import numpy as np
 import torch
 
+from .block import Block
+
 
 
 def _helios(name):
@@ -111,8 +113,10 @@ class HeliosStrideAR:
             is_amplify_first_chunk=(chunk == 0), callback_on_step_end=None,
             callback_on_step_end_tensor_inputs=kw["callback_on_step_end_tensor_inputs"], progress_bar=kw["progress_bar"])
 
-    def generate(self, prompt, anchors, num_chunks, seed):
-        """Returns (latents [C, T, h, w], uint8 frames [N, 384, 640, 3], per-chunk seconds)."""
+    def generate(self, prompt, anchors, num_chunks, seed, block_callback=None):
+        """Returns (latents [C, T, h, w], uint8 frames [N, 384, 640, 3], per-chunk seconds).
+        block_callback(block): called with a `stridear.Block` (index, is_target, seconds) as each chunk's sampling
+        finishes, after its time is taken; raising from it stops the video."""
         anchors, times, idx = set(anchors), [], [-1]
 
         def stage1(**kw):
@@ -122,6 +126,8 @@ class HeliosStrideAR:
             out = self._stage1(**kw) if idx[0] in anchors else self._draft(kw, idx[0])
             torch.cuda.synchronize()
             times.append(time.perf_counter() - t)
+            if block_callback is not None:
+                block_callback(Block(idx[0], idx[0] in anchors, times[-1]))
             return out
 
         pe, ne = self.embeds[prompt]
@@ -144,3 +150,26 @@ class HeliosStrideAR:
 
 
 HeliosSpecAR = HeliosStrideAR  # old name, kept so existing code keeps working
+
+
+class _EngineBackend:
+    """stridear.engine's Helios backend: whole videos through HeliosStrideAR.generate."""
+    attention = None        # Helios runs its own attention code; no kernel is selected here
+
+    def __init__(self, weights, prompts=None, attention=None):
+        if attention is not None:
+            raise TypeError("attention applies to the Krea and LongLive backbones only")
+        if not prompts:
+            raise TypeError("helios needs prompts=[...] at load: its text encoder is freed after encoding them")
+        self.models = HeliosStrideAR(weights, prompts)
+
+    def generate(self, prompt, anchors, blocks, seed, block_callback=None):
+        from .engine import Video
+        if prompt not in self.models.embeds:
+            raise ValueError("this prompt was not in the prompts given to load(); Helios encodes its prompts at load "
+                             "and then frees its text encoder")
+        t = time.perf_counter()
+        latents, frames, block_seconds = self.models.generate(prompt, anchors, blocks, seed, block_callback=block_callback)
+        seconds = time.perf_counter() - t
+        return Video(backbone="helios", prompt=prompt, seed=seed, blocks=blocks, anchors=sorted(anchors), attention=None,
+                     kv_mode=None, fps=16, latents=latents, frames=frames, seconds=seconds, block_seconds=block_seconds)

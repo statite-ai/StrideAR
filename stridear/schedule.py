@@ -3,10 +3,9 @@
 
 a_j = floor(j * H / k + 1/2), j = 0..k-1. The longest draft run is ceil((H - k) / k) (Appendix B of the paper).
 
-Also the arithmetic between blocks, frames and seconds for each backbone.
+The arithmetic between blocks, frames and seconds lives in `stridear.video`; its names are still importable from here.
 """
-FPS = 16             # Krea and Helios
-LONGLIVE_FPS = 24
+from .video import FPS, LONGLIVE_FPS, blocks_for_seconds, fps, frames_for_blocks  # noqa: F401  (here since 0.2.0)
 
 
 def uniform_k(k: int, H: int) -> list[int]:
@@ -22,22 +21,3 @@ def max_draft_run(anchors: list[int], H: int) -> int:
     a = sorted(anchors)
     gaps = [a[i + 1] - a[i] - 1 for i in range(len(a) - 1)] + [H - 1 - a[-1]]
     return max(gaps)
-
-
-def fps(backbone):
-    return LONGLIVE_FPS if backbone == "longlive" else FPS
-
-
-def frames_for_blocks(backbone, blocks):
-    """Frames in the output video. Krea: 12 per block, minus 6 trimmed from the first block. Helios: 33 per chunk,
-    trimmed to 4n + 1 as in HeliosPipeline."""
-    if backbone == "helios":
-        return (33 * blocks - 1) // 4 * 4 + 1
-    if backbone == "longlive":
-        return 32 * blocks - 3
-    return 12 * blocks - 6
-
-
-def blocks_for_seconds(backbone, seconds):
-    """The block count whose video length is closest to the requested seconds (at least 1 block)."""
-    return min(range(1, 1000), key=lambda h: abs(frames_for_blocks(backbone, h) / fps(backbone) - seconds))
