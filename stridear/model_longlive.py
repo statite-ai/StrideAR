@@ -23,6 +23,8 @@ import time
 
 import torch
 
+from .block import Block
+
 _VENDOR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "_vendor", "longlive")
 # Inside LongLive's own repository its modules (pipeline, utils, wan_5b) are already importable: use those.
 _HOST = "wan_5b" in sys.modules
@@ -255,13 +257,13 @@ class LongLiveStrideAR:
         torch.cuda.synchronize()
         self.block_s[b] = time.perf_counter() - self.t_start[b]
         if self.block_callback is not None:      # after the block's time is taken, so the callback is not counted
-            self.block_callback(b)
+            self.block_callback(Block(b, b in self.anchors, self.block_s[b]))
 
     def _finish(self):
         torch.cuda.synchronize()
         if self.block >= 0 and self.block not in self.block_s:
             self.block_s[self.block] = time.perf_counter() - self.t_start[self.block]
-        return [self.block_s[b] for b in range(self.H)]
+        return [self.block_s[b] for b in range(self.H) if b in self.block_s]   # a stopped video has fewer
 
     def _forward(self, noisy_image_or_video, conditional_dict, timestep, kv_cache, crossattn_cache, current_start,
                  cache_start=None, **extra):
@@ -318,8 +320,9 @@ class LongLiveStrideAR:
     def wrap(self, anchors, num_blocks, block_callback=None):
         """Make the next `pipe.inference(...)` call a StrideAR run (for hosts that drive LongLive's pipeline
         themselves, such as LongLive's inference.py): `with engine.wrap(uniform_k(2, 24), 24): pipe.inference(...)`.
-        Afterwards `engine.block_seconds` holds the per-block times. `block_callback(block_index)`, if given, is
-        called as each block finishes (a progress bar; raising from it stops the video)."""
+        Afterwards `engine.block_seconds` holds the per-block times. `block_callback(block)`, if given, is called
+        with a `stridear.Block` (index, is_target, seconds) as each block finishes (a progress bar; raising from it
+        stops the video, and the exception reaches the caller)."""
         self._begin(anchors, num_blocks)
         self._install()
         self.block_callback = block_callback
@@ -332,7 +335,8 @@ class LongLiveStrideAR:
 
     def generate(self, prompt, anchors, num_blocks, seed, decode=True, block_callback=None):
         """anchors: the target's blocks (e.g. uniform_k(k, num_blocks)); an empty set drafts every block.
-        block_callback(block_index): called as each block finishes; raising from it stops the video."""
+        block_callback(block): called with a `stridear.Block` (index, is_target, seconds) as each block finishes;
+        raising from it stops the video."""
         inference_utils = _longlive("utils.inference_utils")
         prepare_single_prompt_inputs, video_to_uint8 = inference_utils.prepare_single_prompt_inputs, inference_utils.video_to_uint8
         self.models.config.num_output_frames = num_blocks * self.nfpb

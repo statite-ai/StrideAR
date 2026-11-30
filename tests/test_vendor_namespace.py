@@ -193,3 +193,68 @@ def test_longlive_block_callback_is_optional():
     for fn in (model_longlive.LongLiveStrideAR.generate, model_longlive.LongLiveStrideAR.wrap):
         assert inspect.signature(fn).parameters["block_callback"].default is None
     assert list(inspect.signature(model_longlive.LongLiveStrideAR.generate).parameters)[:6] == ["self", "prompt", "anchors", "num_blocks", "seed", "decode"]
+
+
+def test_block_is_exported_and_frozen():
+    import dataclasses
+    import stridear
+    from stridear import Block
+    from stridear.block import Block as B
+    assert Block is B and "Block" in stridear.__all__
+    assert [f.name for f in dataclasses.fields(Block)] == ["index", "is_target", "seconds"]
+    b = Block(3, True, 1.5)
+    assert (b.index, b.is_target, b.seconds) == (3, True, 1.5)
+    with pytest.raises(dataclasses.FrozenInstanceError):
+        b.index = 4
+
+
+def _bare_longlive_engine(monkeypatch):
+    """A LongLiveStrideAR with no models: only the seams `wrap` installs and the per-block bookkeeping."""
+    import types
+    torch = pytest.importorskip("torch")
+    from stridear import model_longlive
+    monkeypatch.setattr(torch.cuda, "synchronize", lambda: None)
+    e = object.__new__(model_longlive.LongLiveStrideAR)
+    e.pipe = types.SimpleNamespace(generator="target", sampling_steps=4)
+    e._orig_sched = e.pipe._initialize_sample_scheduler = lambda noise: None
+    e.target, e.dispatcher, e.drafter_ca, e.kv_mode, e.block_callback = "target", "dispatcher", [], "shared", None
+    return e
+
+
+def _run_blocks(e, n):
+    for b in range(n):                     # what LongLive's block loop does through the two seams
+        assert e.pipe.generator == "dispatcher"
+        e.pipe._initialize_sample_scheduler(None)
+        e._close_block(b)
+
+
+def test_longlive_block_callback_receives_a_block(monkeypatch):
+    from stridear import Block
+    e, seen = _bare_longlive_engine(monkeypatch), []
+    with e.wrap({0, 2}, 4, seen.append):
+        _run_blocks(e, 4)
+    assert all(type(b) is Block for b in seen)
+    assert [(b.index, b.is_target) for b in seen] == [(0, True), (1, False), (2, True), (3, False)]
+    assert [b.seconds for b in seen] == e.block_seconds and all(s >= 0 for s in e.block_seconds)
+
+
+def test_longlive_raising_from_block_callback_stops_the_video_and_restores_the_pipeline(monkeypatch):
+    e, seen = _bare_longlive_engine(monkeypatch), []
+
+    class Stop(Exception):
+        pass
+
+    def on_block(block):
+        seen.append(block.index)
+        if block.index == 1:
+            raise Stop
+
+    with pytest.raises(Stop):              # the host's own exception, not one from the clean-up
+        with e.wrap({0, 2}, 4, on_block):
+            _run_blocks(e, 4)
+    assert seen == [0, 1] and len(e.block_seconds) == 2
+    assert e.pipe.generator == "target" and e.pipe._initialize_sample_scheduler is e._orig_sched
+    assert e.block_callback is None
+    with e.wrap({0, 2}, 4):                # the next video on the same engine is a normal one
+        _run_blocks(e, 4)
+    assert len(e.block_seconds) == 4 and seen == [0, 1]

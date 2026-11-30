@@ -188,11 +188,11 @@ from stridear.model_longlive import Models, LongLiveStrideAR
 engine = LongLiveStrideAR(Models("weights"))      # kv_mode="shared"
 blocks = blocks_for_seconds("longlive", 31.9)     # 24
 latents, frames, block_seconds = engine.generate(prompt, uniform_k(2, blocks), blocks, seed=42,
-                                                 block_callback=on_block)   # on_block(block_index), optional
+                                                 block_callback=on_block)   # on_block(block), optional
 ```
 
-`frames` is uint8 `[N, 720, 1280, 3]` at 24 fps. `block_callback` is called as each block finishes; raising from it
-stops the video.
+`frames` is uint8 `[N, 720, 1280, 3]` at 24 fps. `block_callback` is called as each block finishes, with a
+`stridear.Block`: `index`, `is_target` (the target generated it) and `seconds`. Raising from it stops the video.
 
 ## Check your setup
 
