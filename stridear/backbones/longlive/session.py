@@ -44,7 +44,7 @@ class _Dispatcher(torch.nn.Module):
 
 class LongLiveStrideAR:
     """The decoder. `generate(prompt, anchors, num_blocks, seed)` -> (latents [1, 8H, 48, h, w], uint8 frames
-    [N, 720, 1280, 3], per-block seconds). `kv_mode` may be changed between videos."""
+    [N, 704, 1280, 3], per-block seconds). `kv_mode` may be changed between videos."""
 
     def __init__(self, models, kv_mode="shared"):
         assert kv_mode in ("shared", "replay", "window"), kv_mode
@@ -232,7 +232,7 @@ class LongLiveStrideAR:
         frames = None
         if decode:
             video = self.pipe.vae.decode_to_pixel(latents)
-            frames = video_to_uint8((video * 0.5 + 0.5).clamp(0, 1)).numpy()          # [T, 720, 1280, 3]
+            frames = video_to_uint8((video * 0.5 + 0.5).clamp(0, 1)).numpy()          # [T, 704, 1280, 3]
             del video
         return latents, frames, times
 
