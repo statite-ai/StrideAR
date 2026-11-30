@@ -4,5 +4,5 @@ from .block import Block
 from .schedule import max_draft_run, uniform_k
 from .video import blocks_for_seconds, frames_for_blocks
 
-__version__ = "0.5.0"
+__version__ = "0.6.0"
 __all__ = ["Block", "uniform_k", "max_draft_run", "blocks_for_seconds", "frames_for_blocks", "__version__"]

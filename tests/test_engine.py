@@ -216,7 +216,11 @@ def test_backends_take_only_their_own_options():
     assert list(inspect.signature(model_longlive._EngineBackend.generate).parameters) == [
         "self", "prompt", "anchors", "blocks", "seed", "block_callback", "kv_mode", "decode"]
     assert issubclass(model_krea._EngineSession, engine.Session)
-    assert not hasattr(model_longlive._EngineBackend, "session")
+    assert list(inspect.signature(model_longlive._EngineBackend.session).parameters) == [
+        "self", "prompt", "anchors", "blocks", "seed", "k", "kv_mode", "decode"]
+    assert issubclass(model_longlive.LongLiveSession, engine.Session)
+    from stridear import model_helios
+    assert not hasattr(model_helios._EngineBackend, "session")
 
 
 # ---- the backbones layout ----------------------------------------------------------------------------------------

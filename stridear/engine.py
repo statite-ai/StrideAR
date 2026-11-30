@@ -10,11 +10,16 @@
 loops are the backbones' own (`stridear.backbones.<name>.session`): this module only calls them, so a video
 made here has the same latents as one made through those classes directly.
 
-Several Krea sessions can be open on one engine and take turns calling `step()`: each video's latents are bit for bit
-those of that video generated alone (tests/test_interleave_krea.py), for sessions at the same resolution and context
-length, which is every session this module makes. Each open session holds its own KV caches (about 9.4 GiB on the GPU),
-so `close()` a session, or use it in a `with` block, when its video is done. Calls are not thread-safe: one `step()` at
-a time.
+Several sessions can be open on one Krea or LongLive engine and take turns calling `step()`: each video's latents are
+bit for bit those of that video generated alone (tests/test_interleave_krea.py, tests/test_interleave_longlive.py), for
+sessions at the same resolution and context length, which is every session this module makes. Each open session holds
+its own KV caches on the GPU (Krea about 9.4 GiB; LongLive one cache per session, two with kv_mode "replay" or
+"window"), so `close()` a session, or use it in a `with` block, when its video is done. Calls are not thread-safe: one
+`step()` at a time.
+
+LongLive videos, `generate` included, are made by `LongLiveSession`, which patches nothing on LongLive's pipeline.
+`LongLiveStrideAR`, which patches it, is unchanged and still what `wrap()` and the ComfyUI node use; a session and
+that patched path must not run at the same time on one set of models.
 """
 from __future__ import annotations
 
@@ -60,7 +65,7 @@ class Video:
 
 
 class Session:
-    """A video generated one block at a time (Krea only for now).
+    """A video generated one block at a time (Krea and LongLive).
 
         with e.session(prompt, k=7, blocks=36) as s:
             while (block := s.step()) is not None:
@@ -153,7 +158,7 @@ class Engine:
         unless decode=False).
         """
         blocks, anchors = self._plan(k, anchors, blocks, seconds)
-        if not hasattr(self._backend, "session"):
+        if hasattr(self._backend, "generate"):      # the backbone keeps its own clock (Helios, LongLive)
             return self._backend.generate(prompt, anchors, blocks, seed, block_callback=block_callback, **options)
         session = self._backend.session(prompt, anchors, blocks, seed, k=k, **options)
         try:
@@ -167,9 +172,10 @@ class Engine:
             session.close()
 
     def session(self, prompt, *, k=None, anchors=None, blocks=None, seconds=None, seed=42, **options) -> Session:
-        """A `Session` for the video `generate` would make with the same arguments (Krea only for now)."""
+        """A `Session` for the video `generate` would make with the same arguments (Krea and LongLive).
+        LongLive also takes decode="block" (the default: each step decodes its block), "video" or False."""
         if not hasattr(self._backend, "session"):
-            raise NotImplementedError(f"session() is Krea only; {self.backbone} is whole-video only for now: "
+            raise NotImplementedError(f"session() is for Krea and LongLive; {self.backbone} is whole-video only for now: "
                                       f"use generate(), with block_callback to follow its blocks")
         blocks, anchors = self._plan(k, anchors, blocks, seconds)
         return self._backend.session(prompt, anchors, blocks, seed, k=k, **options)
