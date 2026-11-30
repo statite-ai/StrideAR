@@ -52,3 +52,5 @@ stridear generate --backbone longlive --prompt "A papercraft coral reef full of 
 
 Each backbone pins the library versions its reference outputs were produced with, so keep one environment per
 backbone.
+
+This project was first released as SpecAR. The old `specar` command, `import specar` and `SPECAR_ATTENTION` still work.
