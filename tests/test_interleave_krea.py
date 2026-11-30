@@ -150,6 +150,7 @@ def run(log=print):
     log(f"time to first block: interleaved a {first_inter['a']:.2f} s, b {first_inter['b']:.2f} s; one after the other a {first_seq['a']:.2f} s, b {first_seq['b']:.2f} s")
 
     # memory per open session
+    s = None                                  # the last closed session above still holds its latents
     torch.cuda.empty_cache()
     torch.cuda.synchronize()
     base, held, opened = torch.cuda.memory_allocated(), [], []
