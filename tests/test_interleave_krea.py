@@ -158,10 +158,15 @@ def run(log=print):
         held.append((torch.cuda.memory_allocated() - base) / 2**30)
     for s in opened:
         s.close()
+    kept = sum(s._s.all_latents.numel() * s._s.all_latents.element_size() for s in opened) / 2**30   # close() keeps the latents
     left = (torch.cuda.memory_allocated() - base) / 2**30
-    log(f"GPU memory: models {base / 2**30:.2f} GiB; with 1, 2, 3 open sessions +{held[0]:.2f}, +{held[1]:.2f}, +{held[2]:.2f} GiB; after closing all +{left:.2f} GiB; "
+    del opened, s
+    torch.cuda.empty_cache()
+    gone = (torch.cuda.memory_allocated() - base) / 2**30
+    log(f"GPU memory: models {base / 2**30:.2f} GiB; with 1, 2, 3 open sessions +{held[0]:.2f}, +{held[1]:.2f}, +{held[2]:.2f} GiB; after closing all "
+        f"+{left:.3f} GiB (their latents, which close() keeps: {kept:.3f} GiB); after dropping the sessions +{gone:.3f} GiB; "
         f"peak during this run {torch.cuda.max_memory_allocated() / 2**30:.1f} GiB")
-    results["close() frees the sessions' memory"] = left < 0.05
+    results["close() frees everything but the sessions' latents"] = abs(left - kept) < 0.01 and abs(gone) < 0.01
     results["gradients left enabled for the caller"] = grad_after_load and torch.is_grad_enabled()
     log(f"process-wide gradient setting after load and generation: enabled={torch.is_grad_enabled()} (left as the caller had it)")
     return results

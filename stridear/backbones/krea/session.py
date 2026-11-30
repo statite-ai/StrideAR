@@ -11,6 +11,7 @@ Per block b of H blocks (3 latent frames each, 5 denoising steps by default):
 """
 import os
 import time
+import weakref
 from collections import deque
 
 import torch
@@ -311,9 +312,11 @@ class _EngineSession(_engine.Session):
         self._backend, self._prompt, self._seed = backend, prompt, seed
         self._done, self._pixels, self._step_seconds, self._wall_seconds, self._closed = [], None, 0.0, None, False
 
+        me = weakref.ref(self)              # not `self`: the session it is given to must not keep this object alive
+
         def on_frames(pixels, event):       # as the command line has always collected them, inside the block's time
             event.synchronize()
-            self._pixels = pixels.cpu().add_(1.0).mul_(0.5).clamp_(0.0, 1.0)
+            me()._pixels = pixels.cpu().add_(1.0).mul_(0.5).clamp_(0.0, 1.0)
 
         self._s = StrideARSession(backend.models, prompt, seed, blocks, anchors, frame_callback=on_frames, **kw)
 
