@@ -18,6 +18,11 @@ from pathlib import Path
 
 import torch
 
+from . import engine as _engine
+from .block import Block
+from .schedule import uniform_k
+from .video import FPS
+
 # Inside Krea's own server its modules (wan, utils, v2v) are already imported: use those, not the vendored copy.
 _HOST = "wan" in sys.modules
 _ROOT = "" if _HOST else "stridear._vendor.krea."
@@ -166,7 +171,7 @@ def cached_prompt_embeds(prompt):
 def load_text_encoder(device=None):
     """`device`: where the weights are left (default: the GPU). Krea's code builds the encoder on the GPU, so with
     "cpu" it is loaded there first and then moved to RAM; the caller moves it back to the GPU to encode."""
-    from stridear.cli import fetch_text_encoder
+    from stridear.weights import fetch_text_encoder
     fetch_text_encoder(os.environ["MODEL_FOLDER"])
     WanTextEncoder = _krea("utils.wan_wrapper").WanTextEncoder
     te = WanTextEncoder()
@@ -477,3 +482,108 @@ class StrideARSession:
 
 
 SpecARSession = StrideARSession  # old name, kept so existing code keeps working
+
+
+# ---------------------------------------------------------------- stridear.engine's Krea backend
+def _frames_uint8(pixels):
+    """[1, n, 3, H, W] floats in 0..1 on the CPU -> uint8 [n, H, W, 3] (the conversion the mp4 writer has always done)."""
+    return (pixels[0].permute(0, 2, 3, 1) * 255).to(torch.uint8).numpy()
+
+
+class _EngineSession(_engine.Session):
+    """stridear.engine.Session over a StrideARSession."""
+
+    def __init__(self, backend, prompt, seed, blocks, anchors, **kw):
+        self._backend, self._prompt, self._seed = backend, prompt, seed
+        self._done, self._pixels, self._step_seconds, self._wall_seconds, self._closed = [], None, 0.0, None, False
+
+        def on_frames(pixels, event):       # as the command line has always collected them, inside the block's time
+            event.synchronize()
+            self._pixels = pixels.cpu().add_(1.0).mul_(0.5).clamp_(0.0, 1.0)
+
+        self._s = StrideARSession(backend.models, prompt, seed, blocks, anchors, frame_callback=on_frames, **kw)
+
+    @property
+    def blocks(self):
+        return self._s.num_blocks
+
+    @property
+    def anchors(self):
+        return sorted(self._s.anchors)
+
+    @property
+    def latents(self):
+        return self._s.all_latents[:, :self._s.current_start_frame]
+
+    def step(self):
+        if self._closed:
+            raise RuntimeError("this session is closed")
+        t = time.perf_counter()
+        s = self._s
+        if s.generate_block() is None:
+            return None
+        i, pixels = s.block_idx - 1, self._pixels
+        block = Block(i, i in s.anchors, s.block_times[i], lambda: _frames_uint8(pixels))
+        self._done.append(block)
+        self._step_seconds += time.perf_counter() - t
+        return block
+
+    def video(self):
+        import numpy as np
+        if self._closed:
+            raise RuntimeError("this session is closed; call video() before close()")
+        done = self._done
+        return _engine.Video(
+            backbone="krea", prompt=self._prompt, seed=self._seed, blocks=len(done),
+            anchors=[a for a in self.anchors if a < len(done)], attention=self._backend.attention, kv_mode=None,
+            fps=FPS, latents=self.latents, frames=np.concatenate([b.frames for b in done]) if done else None,
+            seconds=self._step_seconds if self._wall_seconds is None else self._wall_seconds,
+            block_seconds=[b.seconds for b in done])
+
+    def close(self):
+        if self._closed:
+            return
+        self._closed = True
+        s = self._s
+        for name in ("target_kv", "target_ca", "drafter_kv", "drafter_ca", "noise", "last_pred", "start_latents",
+                     "conditional_dict", "current_prompt_embeds", "prev_prompt_embeds", "encode_vae_cache",
+                     "decode_vae_cache"):
+            setattr(s, name, None)
+        s._ca_prompt = {"T": None, "D": None}
+        s.frame_context_cache.clear()
+        self._pixels = None
+        torch.cuda.empty_cache()
+
+
+class _EngineBackend:
+    def __init__(self, weights, attention=None, text_encoder=None, transformer_device="cuda", text_encoder_device="cuda",
+                 timestep_shift=5.0):
+        torch.set_grad_enabled(False)       # as the command line and the other two backbones
+        self._weights, self._text_encoder, self._text_encoder_device = os.path.abspath(weights), text_encoder, text_encoder_device
+        self.models = Models(weights, timestep_shift=timestep_shift, attention=attention, text_encoder=text_encoder is True,
+                             transformer_device=transformer_device, text_encoder_device=text_encoder_device)
+        self.attention = self.models.attention
+
+    def _need_text_encoder(self):
+        if self.models.text_encoder is None:
+            if self._text_encoder is False:
+                raise RuntimeError("this engine was loaded with text_encoder=False: pass prompt_embeds, or load it "
+                                   "without text_encoder=False")
+            _set_model_folder(self._weights)
+            self.models.text_encoder = load_text_encoder(self._text_encoder_device)
+
+    def encode_prompts(self, prompts):
+        self._need_text_encoder()
+        return self.models.encode_prompts(prompts)
+
+    def session(self, prompt, anchors, blocks, seed, k=None, prompt_embeds=None, steps=5, start_image=None,
+                input_video=None, strength=0.8):
+        if prompt_embeds is None:
+            prompt_embeds = cached_prompt_embeds(prompt)      # the built-in example prompts need no text encoder
+        if prompt_embeds is None:
+            self._need_text_encoder()
+        if input_video is not None and k is not None:
+            # the block count is known only after the input video is read, so the schedule is built from it then
+            anchors = lambda h: uniform_k(min(k, h), h)       # noqa: E731
+        return _EngineSession(self, prompt, seed, blocks, anchors, prompt_embeds=prompt_embeds, num_denoising_steps=steps,
+                              start_image=start_image, input_video=input_video, strength=strength)

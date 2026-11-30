@@ -51,10 +51,7 @@ HELIOS_REFERENCE = {  # (k, prompt index) -> sha256 of the latents
 }
 
 
-def latent_sha256(latents):
-    import torch
-    t = latents.detach().cpu().contiguous()
-    return hashlib.sha256(t.view(torch.uint8).numpy().tobytes()).hexdigest()
+from .engine import latent_sha256  # noqa: E402,F401  (the hash this benchmark has always printed; it lives in engine now)
 
 
 def main(argv=None):
@@ -75,24 +72,23 @@ def main(argv=None):
     a.k = a.k or [2, 7, 9]
 
     import torch
-    from .cli import run
-    from .model_krea import Models
+    from . import engine
     torch.set_grad_enabled(False)
     from . import attention
-    models = Models(a.weights, attention=a.attention)
+    e = engine.load("krea", a.weights, attention=a.attention, text_encoder=True)
     env = attention.describe()
     settings = {"backbone": "krea", "blocks": BLOCKS, "seed": SEED, "steps": a.steps, "k": a.k,
                 "lazy_target_kv": True, "skip_draft_on_anchors": True}
     is_reference = env["attention"] == "fa3" and env["compute_capability"].startswith("9.") and a.steps == 5
     print(f"{env['gpu']} (compute capability {env['compute_capability']}), attention {env['attention']}, "
           f"torch {env['versions']['torch']}, {a.steps} steps", flush=True)
-    embeds = models.encode_prompts(list(PROMPTS.values()))
-    run(models, PROMPTS[1], a.k[0], BLOCKS, SEED, embeds[PROMPTS[1]], steps=a.steps)   # warm-up (kernels, allocator)
+    embeds = e.encode_prompts(list(PROMPTS.values()))
+    e.generate(PROMPTS[1], k=a.k[0], blocks=BLOCKS, seed=SEED, prompt_embeds=embeds[PROMPTS[1]], steps=a.steps)   # warm-up (kernels, allocator)
     rows, failed = [], 0
     for k in a.k:
         for i, prompt in PROMPTS.items():
-            sess, _, secs = run(models, prompt, k, BLOCKS, SEED, embeds[prompt], steps=a.steps)
-            h = latent_sha256(sess.all_latents)
+            v = e.generate(prompt, k=k, blocks=BLOCKS, seed=SEED, prompt_embeds=embeds[prompt], steps=a.steps)
+            h, secs = v.latent_sha256(), v.seconds
             ref = REFERENCE.get((k, i)) if is_reference else None
             status = "n/a" if ref is None else ("MATCH" if h == ref else "MISMATCH")
             failed += status == "MISMATCH"
@@ -101,8 +97,8 @@ def main(argv=None):
             if a.save_latents:
                 import os
                 os.makedirs(a.save_latents, exist_ok=True)
-                torch.save(sess.all_latents.cpu(), os.path.join(a.save_latents, f"k{k}_prompt{i}.pt"))
-            del sess
+                torch.save(v.latents.cpu(), os.path.join(a.save_latents, f"k{k}_prompt{i}.pt"))
+            del v
             torch.cuda.empty_cache()
     if a.json:
         with open(a.json, "w") as f:
@@ -180,31 +176,31 @@ LONGLIVE_REFERENCE = {  # (blocks, k, prompt index) -> sha256 of the latents; k 
 
 def longlive(a):
     import torch
-    from .cli import run_longlive
-    from .model_longlive import Models, frames_for_blocks
-    from . import attention
+    from . import attention, engine
+    from .video import frames_for_blocks
     ks = a.k or [-1, 2, 5, 7, 0]
-    models = Models(a.weights, attention=a.attention)
+    e = engine.load("longlive", a.weights, attention=a.attention)
     env = attention.describe()
     is_reference = env["attention"] == "fa3" and env["compute_capability"].startswith("9.")
     print(f"{env['gpu']} (compute capability {env['compute_capability']}), attention {env['attention']}, torch {env['versions']['torch']}", flush=True)
-    run_longlive(models, LONGLIVE_PROMPTS[1], 2, 2, SEED, decode=False)      # warm-up
+    e.generate(LONGLIVE_PROMPTS[1], k=2, blocks=2, seed=SEED, decode=False)      # warm-up
     rows, failed = [], 0
     for blocks in LONGLIVE_BLOCKS:
         for k in ks:
-            kk = blocks if k == -1 else k                                    # -1: every block on the target
+            schedule = dict(anchors=[]) if k == 0 else dict(k=blocks if k == -1 else k)   # 0: every block drafted; -1: every block on the target
             for i, prompt in LONGLIVE_PROMPTS.items():
-                latents, _, secs, block_s = run_longlive(models, prompt, kk, blocks, SEED, decode=False)
-                h = latent_sha256(latents)
+                v = e.generate(prompt, blocks=blocks, seed=SEED, decode=False, **schedule)
+                latents, block_s = v.latents, v.block_seconds
+                h = v.latent_sha256()
                 ref = LONGLIVE_REFERENCE.get((blocks, k, i)) if is_reference else None
                 status = "n/a" if ref is None else ("MATCH" if h == ref else "MISMATCH")
                 failed += status == "MISMATCH"
-                frames, diffusion = frames_for_blocks(blocks), sum(block_s)
+                frames, diffusion = frames_for_blocks("longlive", blocks), sum(block_s)
                 label = {-1: "target-only", 0: "drafter-only"}.get(k, f"k={k}")
                 rows.append({"blocks": blocks, "k": k, "prompt": i, "diffusion_seconds": round(diffusion, 2), "fps": round(frames / diffusion, 2),
                              "sha256": h, "bitwise": status})
                 print(f"{blocks} blocks {label:12s} prompt {i}: {diffusion:6.1f} s = {frames / diffusion:5.1f} fps  latents {status if is_reference else h[:12]}", flush=True)
-                del latents
+                del latents, v
                 torch.cuda.empty_cache()
     if a.json:
         with open(a.json, "w") as f:
@@ -221,15 +217,15 @@ def helios(a):
     import os
     import imageio.v2 as imageio
     import torch
-    from .cli import run_helios
-    from .model_helios import HeliosStrideAR
+    from . import engine
     ks = a.k or [7]
-    model = HeliosStrideAR(a.weights, list(HELIOS_PROMPTS.values()))
+    e = engine.load("helios", a.weights, prompts=list(HELIOS_PROMPTS.values()))
     rows, failed = [], 0
     for k in ks:
         for i, prompt in HELIOS_PROMPTS.items():
-            latents, frames, secs = run_helios(model, prompt, k, HELIOS_CHUNKS, HELIOS_SEED0 + i)
-            h = latent_sha256(latents)
+            v = e.generate(prompt, k=k, blocks=HELIOS_CHUNKS, seed=HELIOS_SEED0 + i)
+            latents, frames, secs = v.latents, v.frames, v.seconds
+            h = v.latent_sha256()
             ref = HELIOS_REFERENCE.get((k, i))
             status = "n/a" if ref is None else ("MATCH" if h == ref else "MISMATCH")
             failed += status == "MISMATCH"
@@ -239,7 +235,7 @@ def helios(a):
             if a.save_mp4:
                 os.makedirs(os.path.join(a.save_mp4, f"k{k}"), exist_ok=True)
                 imageio.mimwrite(os.path.join(a.save_mp4, f"k{k}", f"prompt_{i:03d}.mp4"), list(frames), fps=16, quality=7)
-            del latents, frames
+            del latents, frames, v
             torch.cuda.empty_cache()
     if a.json:
         with open(a.json, "w") as f:

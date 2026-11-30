@@ -151,7 +151,7 @@ def test_host_names_are_exported():
     import stridear
     from stridear import blocks_for_seconds, frames_for_blocks, uniform_k   # noqa: F401
     from stridear import cli
-    assert stridear.__version__ == "0.3.0"
+    assert stridear.__version__ == "0.4.0"
     assert cli.blocks_for_seconds is blocks_for_seconds and cli.frames_for_blocks is frames_for_blocks
     assert (blocks_for_seconds("krea", 26.6), blocks_for_seconds("longlive", 31.9), blocks_for_seconds("helios", 74)) == (36, 24, 36)
     assert (frames_for_blocks("krea", 36), frames_for_blocks("longlive", 24), frames_for_blocks("helios", 36)) == (426, 765, 1185)
@@ -201,9 +201,9 @@ def test_block_is_exported_and_frozen():
     from stridear import Block
     from stridear.block import Block as B
     assert Block is B and "Block" in stridear.__all__
-    assert [f.name for f in dataclasses.fields(Block)] == ["index", "is_target", "seconds"]
+    assert [f.name for f in dataclasses.fields(Block)][:3] == ["index", "is_target", "seconds"]
     b = Block(3, True, 1.5)
-    assert (b.index, b.is_target, b.seconds) == (3, True, 1.5)
+    assert (b.index, b.is_target, b.seconds, b.frames) == (3, True, 1.5, None)
     with pytest.raises(dataclasses.FrozenInstanceError):
         b.index = 4
 

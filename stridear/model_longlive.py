@@ -354,3 +354,25 @@ class LongLiveStrideAR:
 
 
 LongLiveSpecAR = LongLiveStrideAR  # old name, kept so existing code keeps working
+
+
+class _EngineBackend:
+    """stridear.engine's LongLive backend: whole videos through LongLiveStrideAR.generate."""
+
+    def __init__(self, weights, attention=None):
+        self.models = Models(weights, attention=attention)
+        self.attention = self.models.attention
+        self.decoder = LongLiveStrideAR(self.models)
+
+    def generate(self, prompt, anchors, blocks, seed, block_callback=None, kv_mode="shared", decode=True):
+        from .engine import Video
+        if kv_mode not in ("shared", "replay", "window"):
+            raise ValueError(f"kv_mode={kv_mode!r}; choose shared, replay or window")
+        self.decoder.kv_mode = kv_mode
+        t = time.perf_counter()
+        latents, frames, block_seconds = self.decoder.generate(prompt, anchors, blocks, seed, decode=decode,
+                                                               block_callback=block_callback)
+        seconds = time.perf_counter() - t
+        return Video(backbone="longlive", prompt=prompt, seed=seed, blocks=blocks, anchors=sorted(anchors),
+                     attention=self.attention, kv_mode=kv_mode, fps=FPS, latents=latents, frames=frames, seconds=seconds,
+                     block_seconds=block_seconds)
