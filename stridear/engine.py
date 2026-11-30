@@ -60,7 +60,7 @@ class Video:
 
 
 class Session:
-    """A video generated one block at a time (Krea only for now).
+    """A video generated one block at a time (Krea and LongLive).
 
         with e.session(prompt, k=7, blocks=36) as s:
             while (block := s.step()) is not None:
@@ -153,7 +153,7 @@ class Engine:
         unless decode=False).
         """
         blocks, anchors = self._plan(k, anchors, blocks, seconds)
-        if not hasattr(self._backend, "session"):
+        if hasattr(self._backend, "generate"):      # the backbone keeps its own clock (Helios, LongLive)
             return self._backend.generate(prompt, anchors, blocks, seed, block_callback=block_callback, **options)
         session = self._backend.session(prompt, anchors, blocks, seed, k=k, **options)
         try:
@@ -167,9 +167,10 @@ class Engine:
             session.close()
 
     def session(self, prompt, *, k=None, anchors=None, blocks=None, seconds=None, seed=42, **options) -> Session:
-        """A `Session` for the video `generate` would make with the same arguments (Krea only for now)."""
+        """A `Session` for the video `generate` would make with the same arguments (Krea and LongLive).
+        LongLive also takes decode="block" (the default: each step decodes its block), "video" or False."""
         if not hasattr(self._backend, "session"):
-            raise NotImplementedError(f"session() is Krea only; {self.backbone} is whole-video only for now: "
+            raise NotImplementedError(f"session() is for Krea and LongLive; {self.backbone} is whole-video only for now: "
                                       f"use generate(), with block_callback to follow its blocks")
         blocks, anchors = self._plan(k, anchors, blocks, seconds)
         return self._backend.session(prompt, anchors, blocks, seed, k=k, **options)

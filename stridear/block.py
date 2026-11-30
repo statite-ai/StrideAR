@@ -10,6 +10,7 @@ class Block:
     is_target: bool     # True: the target generated it; False: the drafter did
     seconds: float      # the block's generation time, as its backbone measures it
     _frames: object = field(default=None, repr=False, compare=False)
+    decode_seconds: float | None = None     # LongLive, when a session decodes the block; not part of `seconds`
 
     @property
     def frames(self):
