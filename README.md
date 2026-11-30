@@ -53,7 +53,7 @@ stridear download --backbone helios
 stridear generate --backbone helios --prompt "A papercraft coral reef full of colorful fish" --k 2 --out reef.mp4
 ```
 
-**LongLive-2.0 5B** (about 52 GB download; a 32 s 1280x720 video generates in about 20 s of diffusion plus 37 s of VAE
+**LongLive-2.0 5B** (about 52 GB download; a 32 s 1280x704 video generates in about 20 s of diffusion plus 37 s of VAE
 decoding on an H100 at k = 2, after about 2 minutes of model loading; 66 GB of GPU memory, 74 GB on an A100)
 
 ```bash
@@ -145,7 +145,7 @@ latents, frames, block_seconds = engine.generate(prompt, uniform_k(2, blocks), b
                                                  block_callback=on_block)   # on_block(block), optional
 ```
 
-`frames` is uint8 `[N, 720, 1280, 3]` at 24 fps. `block_callback` is called as each block finishes, with a
+`frames` is uint8 `[N, 704, 1280, 3]` at 24 fps. `block_callback` is called as each block finishes, with a
 `stridear.Block`: `index`, `is_target` (the target generated it) and `seconds`. Raising from it stops the video.
 
 One interface over the three backbones (`stridear.engine`):
@@ -186,55 +186,11 @@ means different library versions. On other GPUs and attention kernels it reports
 verdict. `--json` records the GPU, library versions, attention kernel and settings with the results. The times it prints are generation time only; the latencies in the paper also include session setup and
 frame decoding.
 
-## LongLive-2.0 5B results
+## Results
 
-One H100 80GB, FlashAttention 3, BF16, 1280x720 at 24 fps, seed 42, shared KV cache. Diffusion frames per second
-(VAE decoding excluded; the Wan2.2 VAE decodes at about 0.86x real time on an H100 on top of this), mean over the
-prompts; the spread across prompts is under 0.5% in every cell.
-
-| | 16 s video (12 blocks) | 32 s video (24 blocks) |
-|---|---:|---:|
-| LongLive-2.0, 4 steps (target only) | 25.2 fps | 24.6 fps |
-| StrideAR k = 2 | 38.0 fps (1.51x) | 39.0 fps (1.59x) |
-| StrideAR k = 5 | 33.0 fps (1.31x) | 36.1 fps (1.47x) |
-| StrideAR k = 7 | 30.2 fps (1.20x) | 34.4 fps (1.40x) |
-| 2-step model alone (drafter only) | 41.7 fps (1.66x) | 40.9 fps (1.66x) |
-
-The 2-step model costs 3 forwards per block (2 steps and LongLive's clean pass that writes the block into the KV
-cache) against 5 for the 4-step model, so 1.66x is the ceiling for any schedule on this pair; StrideAR at k = 2 reaches
-96% of it on 32 s videos.
-
-Quality, Restricted VBench Quality-6 (the paper's metric, 0-100), same prompts and seed, both lengths:
-
-| | 16 s video | 32 s video |
-|---|---:|---:|
-| target only | 81.85 | 81.00 |
-| StrideAR k = 2 | 81.16 (99.2%) | 79.55 (98.2%) |
-| StrideAR k = 5 | 81.38 (99.4%) | 80.36 (99.2%) |
-| StrideAR k = 7 | 81.32 (99.4%) | 81.58 (100.7%) |
-| drafter only | 79.83 (97.5%) | 79.79 (98.5%) |
-
-On one A100 80GB (FlashAttention 2, same settings, prompts and seed) the speedups are the same and the speeds are
-about 2.7x lower, so nothing runs in real time. The Wan2.2 VAE decodes at about 0.33x real time there. A 32 s video
-peaks at 74 GB of GPU memory and a 16 s video at 64 GB; longer videos have not been tested on this GPU.
-
-| A100 80GB | 16 s video (12 blocks) | 32 s video (24 blocks) |
-|---|---:|---:|
-| LongLive-2.0, 4 steps (target only) | 9.2 fps | 9.0 fps |
-| StrideAR k = 2 | 14.0 fps (1.52x) | 14.2 fps (1.59x) |
-| StrideAR k = 5 | 12.1 fps (1.31x) | 13.2 fps (1.47x) |
-| StrideAR k = 7 | 11.1 fps (1.20x) | 12.5 fps (1.40x) |
-| 2-step model alone (drafter only) | 15.3 fps (1.66x) | 14.9 fps (1.66x) |
-
-| A100 80GB, Quality-6 | 16 s video | 32 s video |
-|---|---:|---:|
-| target only | 81.04 | 80.29 |
-| StrideAR k = 2 | 80.89 (99.8%) | 79.22 (98.7%) |
-| StrideAR k = 5 | 81.36 (100.4%) | 79.62 (99.2%) |
-| StrideAR k = 7 | 81.15 (100.1%) | 80.06 (99.7%) |
-| drafter only | 81.33 (100.4%) | 78.23 (97.4%) |
-
-Per-run speeds and per-video scores are in `results/longlive2/` (H100) and `results/longlive2/a100/`.
+**LongLive-2.0 5B**, one H100 80GB, 1280x704 at 24 fps: StrideAR at k = 2 generates a 32 s video at 39.0 diffusion fps
+against 24.6 for the 4-step model alone (1.59x) at 98.2% of its VBench Quality-6. All schedules, the A100 numbers and
+the per-run files are in [docs/results/longlive](docs/results/longlive/README.md).
 
 ## Citation
 
