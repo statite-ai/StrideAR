@@ -11,7 +11,7 @@ import pytest
 import stridear
 from stridear import Block, engine
 
-PKG = os.path.dirname(os.path.abspath(stridear.__file__))
+PKG = os.path.dirname(os.path.realpath(stridear.__file__))
 
 
 def _own_modules():
