@@ -77,7 +77,8 @@ class FakeWrapper(nn.Module):
                 kv["global_end_index"].fill_(current_start + tokens)
             else:
                 start = max(local_end - tokens, 0)
-            kv["k"][:, start:start + tokens] = (x.mean() + 0.1 * self.model.weight.mean()).to(kv["k"].dtype)
+            wrote = 0.25 * torch.sin(3 * x.mean() + self.model.weight.sum())      # which model wrote it shows
+            kv["k"][:, start:start + tokens] = wrote.to(kv["k"].dtype)
         return flow.to(noisy_image_or_video.dtype), None
 
 

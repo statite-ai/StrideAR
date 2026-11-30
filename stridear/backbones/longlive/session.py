@@ -360,9 +360,12 @@ class LongLiveSession(_engine.Session):
                                       device=self.device, dtype=dtype, generator=gen)
             _, self._cond = encode_prompt_blocks(pipe.text_encoder, [[prompt] * self.blocks], 1)
             self._output = torch.zeros_like(self._noise)
+            # the target's caches take the noise's dtype, as in the pipeline; the drafter's own take the model's, as
+            # LongLiveStrideAR allocates them (both are BF16 with the real models)
+            model_dtype = next(models.target.parameters()).dtype
             self._target_kv = self._kv_cache(dtype)
-            self._drafter_kv = self._target_kv if kv_mode == "shared" else self._kv_cache(dtype)
-            self._target_ca, self._drafter_ca = self._crossattn_cache(dtype), self._crossattn_cache(dtype)
+            self._drafter_kv = self._target_kv if kv_mode == "shared" else self._kv_cache(model_dtype)
+            self._target_ca, self._drafter_ca = self._crossattn_cache(dtype), self._crossattn_cache(model_dtype)
         self._feat_map, self._decoded_latent_frames, self._frames = None, 0, []
 
     # ---- caches, with the fields and shapes of the pipeline's _initialize_kv_cache / _initialize_crossattn_cache
