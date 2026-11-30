@@ -168,8 +168,9 @@ with e.session(prompt, k=7, blocks=36) as session:        # Krea: one block at a
 `strength`; LongLive: `kv_mode`, `decode`; all three: `block_callback`). The latents are the same as through the
 classes above, which the engine calls. Krea's text encoder is loaded the first time a prompt needs it. `video.seconds`
 from `generate` is the wall clock the command line prints; from a stepped session it is the time spent inside `step()`.
-Helios and LongLive generate whole videos only for now (`session()` raises), and one active session per engine is
-what is tested.
+Helios and LongLive generate whole videos only for now (`session()` raises). Several Krea sessions can be open on one
+engine and take turns calling `step()`; each video is bit for bit the one generated alone (same resolution and context
+length). Each open session holds about 9.4 GiB of GPU memory until it is closed.
 
 ## Check your setup
 

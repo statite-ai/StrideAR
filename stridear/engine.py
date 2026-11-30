@@ -10,8 +10,11 @@
 loops are the backbones' own (`stridear.backbones.<name>.session`): this module only calls them, so a video
 made here has the same latents as one made through those classes directly.
 
-One active session per engine is what is tested: finish or `close()` a session (and let `generate` return) before
-starting the next video on the same engine.
+Several Krea sessions can be open on one engine and take turns calling `step()`: each video's latents are bit for bit
+those of that video generated alone (tests/test_interleave_krea.py), for sessions at the same resolution and context
+length, which is every session this module makes. Each open session holds its own KV caches (about 9.4 GiB on the GPU),
+so `close()` a session, or use it in a `with` block, when its video is done. Calls are not thread-safe: one `step()` at
+a time.
 """
 from __future__ import annotations
 
