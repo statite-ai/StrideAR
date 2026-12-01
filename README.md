@@ -128,7 +128,8 @@ All releases: [github.com/statite-ai/StrideAR/releases](https://github.com/stati
 ## License
 
 StrideAR's own code and the Helios and LongLive backends are Apache-2.0. The Krea Realtime backend is adapted from
-Krea's code and is CC BY-NC-SA 4.0, which allows non-commercial use only. Model weights carry their own licenses on
-Hugging Face. File-by-file details: [docs/licenses.md](docs/licenses.md).
+Krea's code and is CC BY-NC-SA 4.0, which allows non-commercial use only. These are code licenses. Model weights carry
+their own licenses on Hugging Face: the LongLive-2.0 weights are under the NVIDIA Open Model License, the others are
+tagged Apache-2.0. File-by-file details and the weights table: [docs/licenses.md](docs/licenses.md).
 
 StrideAR was first released as SpecAR; the `specar` command and `import specar` still work.
