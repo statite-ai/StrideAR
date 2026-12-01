@@ -17,4 +17,21 @@ lines in the Krea code, 71 in LongLive, none in Helios) and adds empty `__init__
 upstream bump. Each `NOTICE.md` (`stridear/_vendor/<backbone>/NOTICE.md`) gives the source commit and every change
 made.
 
-Model weights carry their own licenses on Hugging Face.
+## Model weights
+
+The licenses above cover code. The weights are not part of this repository; `stridear download` fetches them from
+Hugging Face, and each repository there states its own license (as read on 2026-12-01):
+
+| Backbone | Hugging Face repository | License stated on its model card |
+|---|---|---|
+| LongLive | [Efficient-Large-Model/LongLive-2.0-5B](https://huggingface.co/Efficient-Large-Model/LongLive-2.0-5B) (target) | [NVIDIA Open Model License](https://www.nvidia.com/en-us/agreements/enterprise-software/nvidia-open-model-license/) |
+| LongLive | [Efficient-Large-Model/LongLive-2.0-5B-NVFP4-S2](https://huggingface.co/Efficient-Large-Model/LongLive-2.0-5B-NVFP4-S2) (drafter) | [NVIDIA Open Model License](https://www.nvidia.com/en-us/agreements/enterprise-software/nvidia-open-model-license/) |
+| LongLive | [Wan-AI/Wan2.2-TI2V-5B](https://huggingface.co/Wan-AI/Wan2.2-TI2V-5B) (VAE, text encoder) | Apache-2.0 |
+| Krea | [krea/krea-realtime-video](https://huggingface.co/krea/krea-realtime-video) (target) | Apache-2.0 |
+| Krea | [gdhe17/Self-Forcing](https://huggingface.co/gdhe17/Self-Forcing) (drafter) | Apache-2.0 |
+| Krea | [Wan-AI/Wan2.1-T2V-1.3B](https://huggingface.co/Wan-AI/Wan2.1-T2V-1.3B), [Wan-AI/Wan2.1-T2V-14B](https://huggingface.co/Wan-AI/Wan2.1-T2V-14B) (VAE, text encoder, configs) | Apache-2.0 |
+| Helios | [BestWishYsh/Helios-Base](https://huggingface.co/BestWishYsh/Helios-Base), [BestWishYsh/Helios-Distilled](https://huggingface.co/BestWishYsh/Helios-Distilled) | Apache-2.0 |
+
+So the LongLive backend's code is Apache-2.0 but its LongLive weights are under the NVIDIA Open Model License, and
+the Krea Realtime weights are tagged Apache-2.0 while the Krea backend's code, which is needed to run them here, is
+CC BY-NC-SA 4.0 (non-commercial).
